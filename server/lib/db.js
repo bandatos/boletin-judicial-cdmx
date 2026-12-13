@@ -1407,9 +1407,13 @@ function sentenciasDe(pares) {
   if (!pares.length || !hayColumna('entradas', 'tipo_actuacion')) return out;
   // Una consulta por juzgado y otra por sala: con "juzgado = ? OR sala = ?"
   // SQLite no usaba índice y recorría toda la tabla (8 s por página).
+  // En las salas, "juzgado IS NULL" deja usar idx_expediente (juzgado,
+  // expediente): sin eso SQLite iba por idx_expediente_num y leía todos los
+  // movimientos con ese número en cualquier juzgado (55 mil filas en una
+  // página de empresa, 10 s con el disco frío en producción).
   const consulta = col => getDb().prepare(`
     SELECT b.fecha_iso FROM entradas e JOIN boletines b ON b.id = e.boletin_id
-    WHERE e.${col} = ? AND e.expediente = ?
+    WHERE ${col === 'sala' ? 'e.juzgado IS NULL AND ' : ''}e.${col} = ? AND e.expediente = ?
       AND e.tipo_actuacion IN ('sentencia_definitiva', 'sentencia')
     ORDER BY b.fecha_iso DESC LIMIT 1
   `);
