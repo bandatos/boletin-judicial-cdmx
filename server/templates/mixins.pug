@@ -32,8 +32,9 @@ mixin etiquetaAviso(a)
       span.lt-marca (Marca: #{conMarca.marca})
   if acuerdosExtra(a)
     span.lt-extra= acuerdosExtra(a)
-  if a.cuaderno && a.cuaderno !== conMarca.texto
-    span.lt-tipo= limpiarCuaderno(a.cuaderno)
+  - var cuad = limpiarCuaderno(a.cuaderno)
+  if cuad && cuad !== conMarca.texto
+    span.lt-tipo= cuad
 
 //- Marca de que el expediente ya tiene sentencia definitiva, para listas.
 //- La fecha va dentro de la etiqueta: es la del boletín que publicó el
@@ -115,7 +116,7 @@ mixin expedienteItem(x)
       if x.id
         button.boton-guardar.boton-guardar-chico(type="button" hidden
           data-id=x.id data-titulo=x.titulo || '' data-expediente=x.expediente || ''
-          data-organo=x.organo || '' data-ultima=(x.ultimo && x.ultimo.fecha_iso) || ''
+          data-organo=(x.organo ? nombreOrgano(x.organo) : "") data-ultima=(x.ultimo && x.ultimo.fecha_iso) || ''
           aria-pressed="false") Guardar
 
 mixin resultCard(g, buscado)

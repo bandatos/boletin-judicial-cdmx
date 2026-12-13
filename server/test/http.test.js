@@ -739,6 +739,13 @@ test('parsear de novedades: solo lo de debajo de la marca, días sin líneas fue
   assert.deepEqual(dias, [{ fecha: '2026-01-02', cambios: ['uno', 'dos'] }]);
 });
 
+test('parsear de novedades: lo de "### Sin publicar" no se muestra', () => {
+  const { parsear } = require('../lib/novedades');
+  const dias = parsear('<!-- novedades -->\n## 2026-01-02\n- uno\n\n### Sin publicar\n\n- oculto\n## 2026-01-01\n- viejo\n');
+  assert.deepEqual(dias, [{ fecha: '2026-01-02', cambios: ['uno'] }, { fecha: '2026-01-01', cambios: ['viejo'] }]);
+  assert.doesNotMatch(require('fs').readFileSync(require.resolve('../../CHANGELOG.md'), 'utf8').split('<!-- novedades -->')[1].split('### Sin publicar')[0], /Menú Más del celular/);
+});
+
 test('la ficha de expediente trae la pregunta de intención y la invitación con botones', async () => {
   const { body } = await get('/expediente/2');
   assert.match(body, /¿Para qué consultas este expediente\?/);

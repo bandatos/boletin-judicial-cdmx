@@ -577,7 +577,7 @@ mark { background: #f3dfa2; color: inherit; padding: 0 .1em; border-radius: 2px;
 .sentencia-destacada h2 .actuacion { font-size: 1rem; vertical-align: .05em; }
 .sentencia-destacada p { margin: .35rem 0 0; font-size: .95rem; }
 .leyenda-actuaciones { margin: 0 0 1rem; font-size: .9rem; }
-.leyenda-actuaciones summary { cursor: pointer; color: var(--accent); }
+.leyenda-actuaciones summary, .avisos-textos summary { cursor: pointer; color: var(--accent); min-height: 44px; padding: .6rem 0; }
 .leyenda-actuaciones dl { display: grid; grid-template-columns: max-content 1fr; gap: .45rem .8rem; margin: .7rem 0 .3rem; align-items: baseline; }
 .leyenda-actuaciones dd { margin: 0; }
 @media (max-width: 600px) {
@@ -757,7 +757,6 @@ html.entrevista-respondida .pdf-panel-invita { display: none; }
   .lt-que { grid-column: 1 / -1; grid-row: 2; }
 }
 .avisos-textos { margin: 0 0 1.5rem; font-size: .9rem; }
-.avisos-textos summary { cursor: pointer; color: var(--accent); }
 .avisos-textos ol { list-style: none; margin-top: .6rem; }
 .avisos-textos li { padding: .4rem 0; border-bottom: 1px solid var(--border); color: var(--fg); }
 .avisos-textos li strong { margin-right: .4rem; }
@@ -868,8 +867,8 @@ html.entrevista-respondida .pdf-panel-invita { display: none; }
 .site-header { flex-wrap: nowrap; gap: .75rem; }
 .site-header .menu { margin-left: auto; display: flex; align-items: center; gap: .25rem 1.2rem; flex-wrap: nowrap; width: auto; }
 .site-header .menu > a, .site-header .menu > .ab-ayuda > a, .abrir-mas { display: inline-flex; align-items: center; min-height: 44px; white-space: nowrap; }
-.abrir-mas { background: none; border: 0; font: inherit; font-size: .95rem; color: var(--negro); cursor: pointer; padding: 0; }
-.abrir-mas::after { content: " ☰"; color: var(--fg-muted); }
+.abrir-mas { background: none; border: 0; font: inherit; font-size: .95rem; color: var(--negro); cursor: pointer; padding: 0; gap: .3rem; }
+.abrir-mas::after { content: "☰"; color: var(--fg-muted); }
 .abrir-mas[aria-expanded="true"] { color: var(--verde); font-weight: bold; }
 .menu-completo { display: none; }
 .contador-casos { display: inline-block; min-width: 1.4em; margin-left: .3em; padding: 0 .35em; border-radius: 999px; background: var(--verde); color: #fff; font-size: .75rem; font-weight: bold; text-align: center; line-height: 1.4; }
@@ -883,9 +882,9 @@ html.entrevista-respondida .pdf-panel-invita { display: none; }
 .menu-mas { position: fixed; inset: 0 0 0 auto; margin: 0; max-height: none; z-index: 60; width: min(340px, 88vw); height: 100vh; overflow-y: auto; border: 0; background: var(--bg-card); color: var(--fg); box-shadow: -8px 0 24px rgba(0, 0, 0, .18); padding: 1rem 1.1rem 2rem; }
 .menu-mas:not([open]) { display: none; }
 .menu-mas::backdrop { background: rgba(0, 0, 0, .35); }
-.menu-mas-cab { display: flex; justify-content: space-between; align-items: center; margin-bottom: .5rem; }
+.menu-mas-cab { display: flex; justify-content: space-between; align-items: center; margin-bottom: .75rem; padding-bottom: .5rem; border-bottom: 2px solid var(--crema-oscuro); }
 .menu-mas-titulo { font-weight: bold; font-size: 1.05rem; }
-.cerrar-mas { background: none; border: 0; font: inherit; color: var(--verde); text-decoration: underline; min-height: 44px; cursor: pointer; }
+.cerrar-mas { background: none; border: 0; font: inherit; color: var(--verde); text-decoration: underline; text-underline-offset: 3px; min-height: 44px; padding: 0 .75rem; margin-right: -.75rem; cursor: pointer; }
 .menu-mas ul { list-style: none; }
 .menu-mas li a { display: block; padding: .7rem 0; border-bottom: 1px solid var(--crema-oscuro); color: var(--negro); text-decoration: none; font-weight: 600; }
 .menu-mas li a small { display: block; font-weight: 400; color: var(--fg-muted); font-size: .85rem; }

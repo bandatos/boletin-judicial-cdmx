@@ -1361,7 +1361,7 @@ function getResumenExpedientes(ids) {
       sentencia: s ? s.fecha_iso : null,
       titulo: r.demandada ? `${actuaciones.nombreParte(r.actora)} vs. ${actuaciones.nombreParte(r.demandada)}` : actuaciones.nombreParte(r.actora),
       actora: actuaciones.nombreParte(r.actora), demandada: actuaciones.nombreParte(r.demandada),
-      expediente: r.expediente, organo: r.sala || r.juzgado, secretaria: actuaciones.secretariaCorta(r.secretaria),
+      expediente: r.expediente, organo: actuaciones.nombreOrgano(r.sala || r.juzgado), secretaria: actuaciones.secretariaCorta(r.secretaria),
       tipo: r.tipo_juicio_norm || r.tipo_juicio, avisos: u.avisos, ultima_fecha: u.ultima_fecha,
     };
   });

@@ -41,6 +41,11 @@ qué cambió, sin sentir que le venden algo ni tener que leer de más.
 - Sin markdown dentro de las líneas (ni links ni negritas): el sitio las
   muestra como texto.
 
+**Lo que no se muestra**
+
+Lo que conviene registrar pero no entra (ajustes de texto o espaciado) va al
+final del día, bajo `### Sin publicar`: el sitio no lo muestra.
+
 **Cómo se muestra**
 
 - Solo en `/novedades`, con un link en el pie de cada página. Sin avisos,
@@ -59,6 +64,13 @@ boletinjudicial.bandatos.org. Lo anterior está en el historial de git.
 - En la búsqueda ves los filtros que aplicaste y los quitas con un clic.
 - Nuevo diseño, más claro y cómodo en el celular, que también se usa con teclado y lector de pantalla.
 - Al contarnos tu experiencia, ahora te preguntamos si encontraste lo que buscabas.
+- Fichas más claras, con nombres limpios y aparte los otros asuntos con el mismo número.
+- La búsqueda y las empresas cuentan casos, con el total exacto al filtrar.
+
+### Sin publicar
+
+- Menú Más del celular con Novedades y mejor espaciado. Las migas empiezan en "Inicio".
+- En Mis casos el juzgado ya no sale en mayúsculas. Desplegables de la ficha más fáciles de tocar.
 
 ## 2026-11-15
 

@@ -13,10 +13,14 @@ function parsear(texto) {
   const marca = texto.indexOf('<!-- novedades -->');
   const dias = [];
   if (marca < 0) return dias;
+  // "### Sin publicar" dentro de un día: lo que queda registrado pero no se
+  // muestra (ajustes de texto o espaciado), hasta el próximo día.
+  let oculto = false;
   for (const linea of texto.slice(marca).split('\n')) {
     const fecha = linea.match(/^## (\d{4}-\d{2}-\d{2})\s*$/);
-    if (fecha) dias.push({ fecha: fecha[1], cambios: [] });
-    else if (linea.startsWith('- ') && dias.length) dias[dias.length - 1].cambios.push(linea.slice(2).trim());
+    if (fecha) { dias.push({ fecha: fecha[1], cambios: [] }); oculto = false; }
+    else if (/^###? /.test(linea)) oculto = true;
+    else if (!oculto && linea.startsWith('- ') && dias.length) dias[dias.length - 1].cambios.push(linea.slice(2).trim());
   }
   return dias.filter(d => d.cambios.length);
 }

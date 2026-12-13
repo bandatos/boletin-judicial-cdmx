@@ -48,6 +48,7 @@ mixin siteHeader(activo)
           li: a(href="/salas") Juzgados y salas#[small Sentencias y tiempos de cada órgano]
         li: a(href="/fecha") Lo publicado cada día#[small Cada boletín, por fecha]
         li: a(href="/sources") Fuentes#[small De dónde vienen los datos y cómo se procesan]
+        li: a(href="/novedades") Novedades#[small Lo que cambió en el sitio]
         li: a(href="/privacidad") Privacidad#[small Qué datos tratamos y cómo pedir que se corrijan]
 
 mixin enlacesMas(activo)
@@ -95,7 +96,10 @@ mixin breadcrumbs(items)
     ol
       each item in items
         li
-          if item[1]
+          //- La raíz dice "Inicio": el nombre del sitio ya está en el encabezado.
+          if item[1] === '/'
+            a(href="/") Inicio
+          else if item[1]
             a(href=item[1])= item[0]
           else
             span.actual(aria-current="page")= item[0]

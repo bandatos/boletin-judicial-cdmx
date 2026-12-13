@@ -116,7 +116,7 @@ include mixins.pug
             .bloque-guardar
               button.boton-guardar.boton.ancho(type="button" hidden
                 data-id=expediente.id data-titulo=titulo data-expediente=expediente.expediente
-                data-organo=organo data-ultima=(ultimo && ultimo.fecha_iso) || ''
+                data-organo=organoTexto data-ultima=(ultimo && ultimo.fecha_iso) || ''
                 aria-pressed="false") Guardar en Mis casos
               p.nota Se guarda en este navegador, sin cuenta. Al volver te marcamos los movimientos nuevos.
 

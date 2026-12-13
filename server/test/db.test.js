@@ -133,6 +133,7 @@ test('nombreParte limpia lo que el parser pega al nombre y respeta las iniciales
 test('limpiarCuaderno pone las fechas legibles', () => {
   const a = require('../lib/actuaciones');
   assert.equal(a.limpiarCuaderno('no Publ. del 2018- 02- 07'), 'no Publ. del 7 feb. 2018');
+  assert.equal(a.limpiarCuaderno('Secc'), null);
 });
 
 test('mismoNombre tolera cortes y erratas del parser, no nombres distintos', () => {

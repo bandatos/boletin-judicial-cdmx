@@ -195,8 +195,9 @@ function mismoNombre(k, ref) {
 
 // Cuaderno o nota del boletín: las fechas vienen como "2017- 02- 07".
 const MESES = ['ene.', 'feb.', 'mar.', 'abr.', 'may.', 'jun.', 'jul.', 'ago.', 'sep.', 'oct.', 'nov.', 'dic.'];
-const limpiarCuaderno = t => (t ? t.replace(/\b(\d{4})-\s*(\d{1,2})-\s*(\d{1,2})\b/g,
-  (m, y, mo, d) => (mo >= 1 && mo <= 12 ? `${Number(d)} ${MESES[mo - 1]} ${y}` : m)) : t);
+// "Secc" suelto es la sección del sucesorio que el parser cortó: no dice nada.
+const limpiarCuaderno = t => (!t || /^secc\.?$/i.test(t.trim()) ? null : t.replace(/\b(\d{4})-\s*(\d{1,2})-\s*(\d{1,2})\b/g,
+  (m, y, mo, d) => (mo >= 1 && mo <= 12 ? `${Number(d)} ${MESES[mo - 1]} ${y}` : m)));
 
 module.exports = {
   limpiarCuaderno,
