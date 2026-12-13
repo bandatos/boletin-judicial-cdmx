@@ -53,6 +53,35 @@ test('limitador: ráfaga por IP, la IP es la última de X-Forwarded-For, los bot
   assert.equal(limitador.revisar('regla-que-no-existe', req('8.8.8.8'), t), null);
 });
 
+test('limiter de Abrimos: recorta las IPs antes de escribir', () => {
+  const { anonimizarIPs } = require('../lib/limiter/logs');
+  assert.equal(anonimizarIPs('Blocked global:187.190.12.34 | x'), 'Blocked global:187.190.12.x | x');
+  assert.equal(anonimizarIPs('global:2806:2f0:9a41:1234:: y ::ffff:10.1.2.3'), 'global:2806:2f0:9a41::x y ::ffff:10.1.2.x');
+  assert.equal(anonimizarIPs('a las 18:22:03 con Chrome/120.0.0.0'), 'a las 18:22:03 con Chrome/120.0.0.0');
+});
+
+test('limiter de Abrimos: páginas de la base, 30 por minuto por IP, registro sin la IP entera', async () => {
+  const persona = ip => ({ headers: { 'X-Forwarded-For': ip, 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0', 'Accept-Language': 'es-MX' } });
+  for (let i = 0; i < 30; i++) assert.notEqual((await pedir(`/fecha?n=${i}`, persona('203.0.113.77'))).status, 429, `pedido ${i}`);
+  const corte = await pedir('/expediente/1-x', persona('203.0.113.77'));
+  assert.equal(corte.status, 429);
+  assert.ok(Number(corte.headers.get('retry-after')) > 0);
+  assert.match(corte.body, /Muchas páginas seguidas/);
+  // Otra IP sigue. El bloqueo es de la regla: la portada sigue abierta.
+  assert.notEqual((await pedir('/fecha', persona('203.0.113.78'))).status, 429);
+  assert.equal((await pedir('/', persona('203.0.113.77'))).status, 200);
+  const limiter = require('../lib/limiter');
+  await limiter._limiter.flushLogs();
+  const texto = leerLogs('rate-limit-blocks');
+  assert.match(texto, /Blocked item_lookup:203\.0\.113\.x/);
+  assert.doesNotMatch(texto, /203\.0\.113\.77/);
+});
+
+test('limiter de Abrimos: un bot no puede mandar formularios', async () => {
+  const r = await pedir('/opinion', { method: 'POST', headers: { 'X-Forwarded-For': '198.51.100.5', 'User-Agent': 'Scrapy/2.11' }, body: 'x=1' });
+  assert.equal(r.status, 403);
+});
+
 test('limitador: la búsqueda número 11 en 10 s responde 429 con Retry-After y se recarga sola', async () => {
   let ultima;
   for (let i = 0; i < 11; i++) ultima = await pedir(`/buscar?q=garcia${i}`, { headers: { 'X-Forwarded-For': '10.9.9.9' } });

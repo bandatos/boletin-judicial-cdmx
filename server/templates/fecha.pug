@@ -60,7 +60,7 @@ include mixins.pug
       else
         .boletin-head
           h2= fechaLarga(iso)
-          span #{num(dia.total)} movimientos · #{num(dia.grupos.length)} juzgados y salas
+          span #{num(dia.total)} movimientos · #{num(dia.organos)} juzgados y salas
           each b in dia.boletines
             if b.pdf_url
               +pdfLink({ pdf_url: b.pdf_url, fecha_iso: iso }, 'Ver boletín')

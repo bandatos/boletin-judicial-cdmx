@@ -71,6 +71,7 @@ boletinjudicial.bandatos.org. Lo anterior está en el historial de git.
 
 - Menú Más del celular con Novedades y mejor espaciado. Las migas empiezan en "Inicio".
 - En Mis casos el juzgado ya no sale en mayúsculas. Desplegables de la ficha más fáciles de tocar.
+- Límite de pedidos con los criterios del limitador de Abrimos, que registra los bloqueos con la IP recortada. Privacidad lo explica.
 
 ## 2026-11-15
 

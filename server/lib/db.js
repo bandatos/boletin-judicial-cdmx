@@ -692,26 +692,57 @@ function normTxt(str) {
 // en el orden del PDF. Las entradas de un boletín son contiguas (ver
 // populate_boletin_ranges en build_db.py): se traen por rango de id, sin
 // índice por boletin_id. `q` filtra por partes, expediente o tipo.
-function getDia(iso, { q } = {}) {
+// organo (slug): solo los movimientos de ese juzgado o sala. Antes se leía el
+// día entero (~10 mil movimientos) y la vista se quedaba con uno: era la
+// página más pedida (/fecha/...?organo=, casi toda de robots) y el 59 % del
+// tiempo del server el 13/12/2026. El total del día y la cantidad de
+// órganos salen de consultas que cuentan en SQLite, sin armar filas.
+const SIN_ORGANO = 'Sin juzgado identificado';
+function getDia(iso, { q, organo } = {}) {
+  const d = getDb();
   const boletines = getResumen().boletinesPorFecha.get(iso) || [];
-  const stmt = getDb().prepare(`
-    SELECT e.id, e.juzgado, e.sala, e.secretaria, e.actora, e.demandada, e.tipo_juicio, e.expediente,
-           e.num_acdos, e.pagina, ${colsActuacion('e')}
-    FROM entradas e WHERE e.id BETWEEN ? AND ? AND e.boletin_id = ? ORDER BY e.id
-  `);
+  const cols = `e.id, e.juzgado, e.sala, e.secretaria, e.actora, e.demandada, e.tipo_juicio, e.expediente,
+           e.num_acdos, e.pagina, ${colsActuacion('e')}`;
+  const rango = 'e.id BETWEEN ? AND ? AND e.boletin_id = ?';
+  let stmt = d.prepare(`SELECT ${cols} FROM entradas e WHERE ${rango} ORDER BY e.id`);
+  let extra = [];
+  let total = null;
+  let organos = null;
+  if (organo) {
+    const nombres = new Set();
+    total = 0;
+    const distintos = d.prepare(`SELECT COALESCE(e.sala, e.juzgado) AS o, COUNT(*) AS n FROM entradas e WHERE ${rango} GROUP BY 1`);
+    for (const b of boletines) {
+      for (const r of distintos.all(b.desde, b.hasta, b.id)) { nombres.add(r.o || SIN_ORGANO); total += r.n; }
+    }
+    organos = nombres.size;
+    const nombre = [...nombres].find(n => slugify(n) === organo);
+    if (!nombre) return { iso, boletines, grupos: [], total, organos };
+    if (nombre === SIN_ORGANO) {
+      stmt = d.prepare(`SELECT ${cols} FROM entradas e WHERE ${rango} AND e.sala IS NULL AND e.juzgado IS NULL ORDER BY e.id`);
+    } else {
+      stmt = d.prepare(`SELECT ${cols} FROM entradas e WHERE ${rango} AND COALESCE(e.sala, e.juzgado) = ? ORDER BY e.id`);
+      extra = [nombre];
+    }
+  }
   const filtro = normTxt((q || '').trim());
   const grupos = new Map();
-  let total = 0;
+  const todos = new Set();
+  let leidos = 0;
   for (const b of boletines) {
-    for (const r of stmt.all(b.desde, b.hasta, b.id)) {
-      total++;
+    for (const r of stmt.all(b.desde, b.hasta, b.id, ...extra)) {
+      leidos++;
+      todos.add(r.sala || r.juzgado || SIN_ORGANO);
       if (filtro && !normTxt(`${r.actora} ${r.demandada} ${r.expediente} ${r.tipo_juicio}`).includes(filtro)) continue;
-      const nombre = r.sala || r.juzgado || 'Sin juzgado identificado';
+      const nombre = r.sala || r.juzgado || SIN_ORGANO;
       if (!grupos.has(nombre)) grupos.set(nombre, { nombre, slug: slugify(nombre), rows: [] });
       grupos.get(nombre).rows.push({ ...r, pdf_url: b.pdf_url, fecha_iso: iso });
     }
   }
-  return { iso, boletines, grupos: [...grupos.values()], total };
+  const lista = [...grupos.values()];
+  // total y organos son del día entero, también con q (antes organos contaba
+  // solo los que tenían coincidencias y total, todos).
+  return { iso, boletines, grupos: lista, total: total ?? leidos, organos: organos ?? todos.size };
 }
 
 function getFechas() {

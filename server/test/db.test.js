@@ -219,6 +219,19 @@ test('getDia agrupa por juzgado en orden y filtra con q', () => {
   assert.equal(filtrado.grupos.length, 1);
   assert.equal(filtrado.grupos[0].rows[0].expediente, '722/2016');
   assert.equal(db.getDia('2030-01-01').total, 0);
+  // Con q, el total y los órganos siguen siendo del día entero.
+  assert.equal(filtrado.total, 3);
+  assert.equal(filtrado.organos, 3);
+});
+
+test('getDia con organo lee solo ese juzgado y cuenta el día entero', () => {
+  const dia = db.getDia('2026-06-05', { organo: 'decimo-de-lo-civil' });
+  assert.deepEqual(dia.grupos.map(g => g.nombre), ['DÉCIMO DE LO CIVIL']);
+  assert.equal(dia.total, 3);
+  assert.equal(dia.organos, 3);
+  const nada = db.getDia('2026-06-05', { organo: 'no-existe' });
+  assert.deepEqual(nada.grupos, []);
+  assert.equal(nada.total, 3);
 });
 
 test('getEmpresas lista, busca por prefijo y ordena', () => {

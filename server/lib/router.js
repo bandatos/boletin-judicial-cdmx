@@ -11,6 +11,7 @@ const { logRequest } = require('./logger');
 const db = require('./db');
 const ocultar = require('./ocultar');
 const limitador = require('./limitador');
+const limiter = require('./limiter');
 const seguridad = require('./seguridad');
 const { paginaReintento } = require('./reintento');
 
@@ -119,6 +120,25 @@ async function requestListener(req, res) {
 
   try {
     const url = new URL(req.url, `http://${req.headers.host}`);
+
+    // Limitador de Abrimos (lib/limiter): todos los pedidos menos los de
+    // `skip` en config/limiter.json, también los que salen de la caché.
+    const corte = limiter.revisar(req);
+    if (corte) {
+      if (corte.action === 444) { req.socket.destroy(); return; }
+      if (corte.action === 403) {
+        res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('No permitido');
+        return;
+      }
+      paginaReintento(res, {
+        status: 429, retryAfter: corte.retryAfter || 60,
+        titulo: 'Muchas páginas seguidas',
+        mensaje: `Abriste muchas páginas en poco tiempo. Espera ${corte.retryAfter || 60} segundos y lo intentamos de nuevo solos.`,
+      });
+      return;
+    }
+
     const match = matchRoute(url.pathname);
 
     if (!match) {

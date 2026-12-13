@@ -38,7 +38,7 @@ Si pides que tu nombre no aparezca y procede, tu perfil sigue fuera de los busca
 
 ## 4. Datos de quienes visitan el sitio
 
-* **Registros técnicos:** fecha y hora, página pedida, resultado y el dominio desde el que llegaste. **No guardamos tu dirección IP.** El registro que se guarda en disco anota solo la sección (por ejemplo «buscar» o «expediente»), no lo que buscaste. El de la consola del servidor anota la página completa y se borra con cada actualización del sitio. Se usan para operar el sitio y medir su funcionamiento. Para frenar abusos, el servidor usa tu IP hasta 10 minutos, solo en memoria, para limitar las búsquedas seguidas.
+* **Registros técnicos:** fecha y hora, página pedida, resultado y el dominio desde el que llegaste. **No guardamos tu dirección IP.** El registro que se guarda en disco anota solo la sección (por ejemplo «buscar» o «expediente»), no lo que buscaste. El de la consola del servidor anota la página completa y se borra con cada actualización del sitio. Se usan para operar el sitio y medir su funcionamiento. Para frenar abusos, el servidor usa tu IP en memoria para limitar los pedidos seguidos: unos minutos si navegas normal, y hasta un día si te frena varias veces. Cuando frena a alguien, el registro de bloqueos guarda la IP recortada, sin su última parte.
 * **Formulario de opinión:** lo que escribas y, solo si marcas que aceptas, tu nombre y un medio de contacto. Se usan para mejorar el sitio y, si lo pides, para responderte. Para frenar abusos, el servidor usa tu IP durante una hora, solo en memoria.
 * **Analítica:** Google Analytics 4 registra las páginas que visitas, lo que escribes en el buscador, que puede incluir nombres, tu tipo de dispositivo, tu ciudad aproximada y si usas el sitio instalado como app. Puedes bloquearlo en tu navegador y el sitio funciona igual.
 * **Mis casos:** la lista de expedientes que sigues se guarda solo en tu navegador. Para mostrarte su último movimiento, tu navegador pide esos expedientes sin dejar sus números en el registro, como mucho cada tres horas, para avisarte si alguno se movió. No pedimos cuenta ni correo.
@@ -99,7 +99,7 @@ Base: pidala-web-front/paginas/privacidad.md (30/10/2026), adaptada al boletín.
 Verificado en el código y en el sitio:
 - GA_ID G-C5TLEW76Y3 (server/lib/views.js).
 - El registro técnico no guarda IP (server/lib/logger.js).
-- La IP del formulario de opinión se usa una hora, solo en memoria (server/lib/opinion.js). La del límite de búsquedas, hasta 10 minutos (server/lib/limitador.js).
+- La IP del formulario de opinión se usa una hora, solo en memoria (server/lib/opinion.js). La del límite de búsquedas, hasta 10 minutos (server/lib/limitador.js). La del limitador de Abrimos (server/lib/limiter), mientras dura la ventana o el bloqueo, y la historia de bloqueos hasta 6 horas después del último (bloqueo máximo 32 veces el de la regla, unas 8 horas para subnet16): menos de un día. En disco va recortada (/24 o los 3 primeros grupos de IPv6, lib/limiter/logs.js).
 - El almacenamiento local guarda mis-expedientes y boletin-intencion (server/static/js/behavior.js).
 - No hay CDN delante del sitio (sin cabeceras de Cloudflare, 19/11/2026).
 

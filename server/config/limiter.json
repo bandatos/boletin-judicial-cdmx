@@ -1,0 +1,16 @@
+{
+  "_doc": "Config del limitador de Abrimos (lib/limiter, copia de abrimos-web-limiter) para este sitio, en el formato de los sitios del decisor. Las reglas que no están acá son las de lib/limiter/core.js (DEFAULT_RULES). item_lookup está apagado en los sitios de Abrimos porque cortaba a personas; acá se prende para las páginas que leen la base, con 30 por minuto en vez de 10.",
+  "allow": ["127.0.0.1", "::1"],
+  "rules": {
+    "item_lookup": { "maxAttempts": 30, "windowMs": 60000, "blockDurationMs": 600000 }
+  },
+  "sites": {
+    "default": {
+      "skip": ["/static/", "/health", "/sw.js", "/manifest.webmanifest", "/robots.txt", "/favicon"],
+      "webhooks": ["/csp-report"],
+      "routes": [
+        { "pattern": "^/(fecha|expediente|juzgado|empresas|personas)(/|$)", "rule": "item_lookup", "enabled": true }
+      ]
+    }
+  }
+}

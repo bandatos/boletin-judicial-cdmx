@@ -335,13 +335,13 @@ function fecha(req, params) {
   const i = dias.indexOf(iso);
   const q = (req.query.q || '').trim();
   const organo = req.query.organo || '';
-  const dia = i === -1 ? null : db.getDia(iso, { q });
+  const dia = i === -1 ? null : db.getDia(iso, { q, organo });
 
   let grupos = [];
   let truncado = false;
   let coincidencias = 0;
   if (dia) {
-    grupos = organo ? dia.grupos.filter(g => g.slug === organo) : dia.grupos;
+    grupos = organo ? dia.grupos.filter(g => g.slug === organo) : dia.grupos;  // getDia ya filtró
     coincidencias = grupos.reduce((s, g) => s + g.rows.length, 0);
     if (q) {
       let restantes = MAX_AVISOS_FILTRO;
