@@ -13,8 +13,15 @@ mixin formOpinion(lugar, opts)
     .opinion-trampa(aria-hidden="true")
       label(for=id('sitio')) No llenes este campo
       input(id=id('sitio') name="sitio" tabindex="-1" autocomplete="off")
-    label(for=id('bueno')) ¿Qué te sirvió?
-    textarea(id=id('bueno') name="bueno" rows="3" maxlength="2000")= v.bueno
+    //- Diciembre de 2026: la pregunta cerrada reemplaza a "¿Qué te sirvió?",
+    //- que casi siempre se respondía con una palabra. Va también a GA (evento
+    //- "encontro") para comparar el diseño anterior con el rediseño.
+    fieldset.opinion-encontro
+      legend ¿Encontraste lo que buscabas?
+      each o in [['si', 'Sí'], ['parte', 'En parte'], ['no', 'No']]
+        label
+          input(type="radio" name="encontro" value=o[0] checked=v.encontro === o[0])
+          = ' ' + o[1]
     label(for=id('falta')) ¿Qué te faltó o qué cambiarías?
     textarea(id=id('falta') name="falta" rows="3" maxlength="2000")= v.falta
     details.opinion-entrevista(open=!!(v.nombre || v.contacto))
@@ -30,7 +37,7 @@ mixin formOpinion(lugar, opts)
       label.opinion-acepto
         input(type="checkbox" name="acepto" value="si" checked=v.acepto === 'si')
         |  Acepto que Bandatos use estos datos para contactarme para la entrevista y para invitarme a sus encuentros y al grupo de personas usuarias.
-      p.nota No publicamos ni compartimos tus datos, y los borramos cuando termine el estudio. Para borrarlos antes, escribe a cdmx.bandatos@gmail.com.
+      p.nota No publicamos ni compartimos tus datos, y los borramos cuando termine el estudio. Para borrarlos antes, escribe a #[+correo()].
     p.opinion-error(role="alert" hidden=!o.error)= o.error
     .entrevista-botones
       button.entrevista-si(type="submit") Enviar

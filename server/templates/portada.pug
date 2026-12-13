@@ -11,26 +11,28 @@ include mixins.pug
   main#contenido
 
     .container.portada-view
-      section.infobanner
-        h1 ¿No sabes el número de expediente?
-        p.
-          Encuéntralo con el nombre de cualquiera de las partes. Buscamos en todos
-          los avisos que el Poder Judicial de la Ciudad de México publica cada día
-          hábil desde octubre de 2016, con la liga a cada publicación oficial.
-        form(method="GET" action="/buscar")
-          input(type="search" name="q" placeholder="Nombre de persona, empresa o institución" autocomplete="off" aria-label="Nombre de una de las partes")
-          button(type="submit") Buscar
-        p.busqueda-secundaria ¿Ya tienes el número? También puedes escribirlo, por ejemplo «184/2025».
-        if resumen
-          p.cifras-portada
-            a(href="/empresas")= `${num(resumen.empresas)} empresas`
-            if personas
-              span(aria-hidden="true") ·
-              a(href="/personas")= `${num(personas)} personas`
-            if resumen.desde
-              - const [a1, a2] = [resumen.desde.slice(0, 4), (resumen.hasta || resumen.desde).slice(0, 4)]
-              span(aria-hidden="true") ·
-              a(href="/fecha")= a1 === a2 ? `boletines de ${a1}` : `boletines de ${a1} a ${a2}`
+      //- Rediseño 2026-11: en el celular la primera pantalla muestra la
+      //- pregunta, la caja y el botón sin hacer scroll. Las tablas y el
+      //- gráfico quedan solo en escritorio (.solo-escritorio).
+      section.portada-hero
+        //- Quien guardó casos ve aquí si alguno se movió (behavior.js:
+        //- novedadesCasos). Sin JS o sin novedades queda oculto.
+        p#novedades-casos.novedades-casos(hidden)
+          a(href="/mis-casos")
+        h1 Encuentra un juicio con el nombre de cualquiera de las partes
+        form.form-busqueda(method="GET" action="/buscar" role="search")
+          label.visualmente-oculto(for="q-portada") Nombre de una de las partes o número de expediente
+          input#q-portada(type="search" name="q" placeholder="Nombre y apellidos" autocomplete="off" enterkeyhint="search")
+          button.boton(type="submit") Buscar
+        p.busqueda-secundaria ¿Tienes el número? Escríbelo, por ejemplo «184/2025».
+        if resumen && resumen.desde
+          p.nota.portada-cobertura
+            | Todos los boletines desde #{fechaCorta(resumen.desde)} hasta el #{fechaCorta(datosHasta || resumen.hasta)}, con liga a cada PDF oficial.
+        //- Quien vuelve seguido entra directo al boletín del día (GA, diciembre
+        //- de 2026): el último queda a un toque desde la portada.
+        if datosHasta
+          p.portada-hoy
+            a(href=`/fecha/${datosHasta}`) Ver el último boletín →
 
       section.para-que(aria-labelledby="titulo-para-que")
         h2#titulo-para-que Para qué sirve
@@ -45,95 +47,101 @@ include mixins.pug
             strong Hay una obra o un conflicto en tu colonia.
             span Busca a la desarrolladora o a la empresa y mira qué juicios tiene.
         p.nota
-          | Con el número puedes guardar el expediente en #[a(href="/mis-expedientes") Mis expedientes] para ver cuándo se mueve. ¿Un problema con vecinos? #[a(href=TDV_URL target="_blank" rel="noopener" title="Todo Derecho Vecino, de Bandatos: describes tu problema vecinal y te propone una ruta para resolverlo (otro sitio)") Pregúntale a Todo Derecho Vecino ↗].
+          | Cuando encuentres el tuyo, guárdalo en #[a(href="/mis-casos") Mis casos] para ver cuándo se mueve, sin cuenta. ¿Un problema con vecinos?
+          = ' '
+          +enlaceTDV('Pregúntale a Todo Derecho Vecino ↗')
+          | .
 
       nav.acciones-portada(aria-label="Secciones")
         a(href="/empresas") Empresas
-        if personas
-          a(href="/personas") Personas
         if hayEstadisticas
           a(href="/tipos") Tipos de juicio
-          a(href="/salas") Desempeño de salas y juzgados
+          a(href="/salas") Juzgados y salas
         a(href="/fecha") Lo publicado cada día
         a(href="/sources") De dónde vienen los datos
 
-      +tarjeta('📊', 'Avisos por año')
-        +pestanas('grafico', [{ id: 'grafico-publicacion', titulo: 'Por fecha de publicación' }, { id: 'grafico-expediente', titulo: 'Por año del expediente' }])
-        #grafico-publicacion(role="tabpanel" aria-labelledby="tab-grafico-publicacion")
-          +graficoAnioMes(chartPublicacion, chartPublicacionMes, 'publicacion-periodo')
-          p.nota Lo que publicó el boletín en cada período. 2016 empieza en octubre, el primer boletín disponible.
-        #grafico-expediente(role="tabpanel" aria-labelledby="tab-grafico-expediente" hidden)
-          +graficoAnios(chart)
-          p.nota Avisos según el año del número de expediente ("184/2019" es 2019): de qué época son los juicios con acuerdos publicados. Los años recientes tienen menos porque esos juicios son nuevos.
+      .solo-escritorio
+        +tarjeta('📊', 'Movimientos por año')
+          +pestanas('grafico', [{ id: 'grafico-publicacion', titulo: 'Por fecha de publicación' }, { id: 'grafico-expediente', titulo: 'Por año del expediente' }])
+          #grafico-publicacion(role="tabpanel" aria-labelledby="tab-grafico-publicacion")
+            +graficoAnioMes(chartPublicacion, chartPublicacionMes, 'publicacion-periodo')
+            p.nota Lo que publicó el boletín en cada período. 2016 empieza en octubre, el primer boletín disponible.
+          #grafico-expediente(role="tabpanel" aria-labelledby="tab-grafico-expediente" hidden)
+            +graficoAnios(chart)
+            p.nota Movimientos según el año del número de expediente ("184/2019" es 2019): de qué época son los juicios con acuerdos publicados. Los años recientes tienen menos porque esos juicios son nuevos.
 
-      if datos.empresas
-        +tarjeta('🏢', 'Empresas con más juicios', '/empresas', 'Ver todas las empresas')
-          +pestanas('empresas', [{ id: 'empresas-avisos', titulo: 'Con más avisos' }, { id: 'empresas-expedientes', titulo: 'Con más expedientes' }])
-          each grupo in [['empresas-avisos', datos.empresas.porAvisos], ['empresas-expedientes', datos.empresas.porExpedientes]]
-            div(id=grupo[0] role="tabpanel" aria-labelledby=`tab-${grupo[0]}` hidden=(grupo[0] !== 'empresas-avisos'))
+        if datos.empresas
+          +tarjeta('🏢', 'Empresas con más juicios', '/empresas', 'Ver todas las empresas')
+            +pestanas('empresas', [{ id: 'empresas-avisos', titulo: 'Con más movimientos' }, { id: 'empresas-expedientes', titulo: 'Con más expedientes' }])
+            each grupo in [['empresas-avisos', datos.empresas.porAvisos], ['empresas-expedientes', datos.empresas.porExpedientes]]
+              div(id=grupo[0] role="tabpanel" aria-labelledby=`tab-${grupo[0]}` hidden=(grupo[0] !== 'empresas-avisos'))
+                +tablaCaja('Empresas con más juicios')
+                  table.empresas-tabla
+                    thead
+                      tr
+                        th Empresa
+                        th.num Movimientos
+                        th.num Expedientes
+                        th Período
+                    tbody
+                      each e in grupo[1]
+                        tr
+                          td
+                            a(href=`/empresas/${e.slug}`)= e.nombre
+                          td.num= num(e.avisos)
+                          td.num= num(e.expedientes || 0)
+                          td.periodo= `${fechaCorta(e.primer_boletin)} a ${fechaCorta(e.ultimo_boletin)}`
+
+        +tarjeta('📅', 'Boletines publicados', '/fecha', 'Ver el calendario')
+          +pestanas('boletines', [{ id: 'boletines-recientes', titulo: 'Más recientes' }, { id: 'boletines-mas', titulo: 'Con más movimientos' }])
+          each grupo in [['boletines-recientes', datos.ultimosDias], ['boletines-mas', datos.diasConMasAvisos]]
+            div(id=grupo[0] role="tabpanel" aria-labelledby=`tab-${grupo[0]}` hidden=(grupo[0] !== 'boletines-recientes'))
+              +tablaCaja('Boletines publicados')
+                table.empresas-tabla
+                  thead
+                    tr
+                      th Fecha
+                      th.num Movimientos
+                  tbody
+                    each d in grupo[1]
+                      tr
+                        td
+                          a(href=`/fecha/${d.iso}`)= fechaLarga(d.iso)
+                        td.num= num(d.avisos)
+
+        +tarjeta('⚖️', 'Juzgados y tipos de juicio', '/buscar', 'Buscar juicios')
+          +pestanas('juzgados', [{ id: 'juzgados-avisos', titulo: 'Juzgados con más movimientos' }, { id: 'tipos-avisos', titulo: 'Tipos de juicio más frecuentes' }])
+          div#juzgados-avisos(role="tabpanel" aria-labelledby="tab-juzgados-avisos")
+            +tablaCaja('Juzgados con más movimientos')
               table.empresas-tabla
                 thead
                   tr
-                    th Empresa
-                    th.num Avisos
-                    th.num Expedientes
-                    th Período
+                    th Juzgado
+                    th.num Movimientos
                 tbody
-                  each e in grupo[1]
+                  each j in datos.juzgados
                     tr
                       td
-                        a(href=`/empresas/${e.slug}`)= e.nombre
-                      td.num= num(e.avisos)
-                      td.num= num(e.expedientes || 0)
-                      td.periodo= `${fechaCorta(e.primer_boletin)} a ${fechaCorta(e.ultimo_boletin)}`
-
-      +tarjeta('📅', 'Boletines publicados', '/fecha', 'Ver el calendario')
-        +pestanas('boletines', [{ id: 'boletines-recientes', titulo: 'Más recientes' }, { id: 'boletines-mas', titulo: 'Con más avisos' }])
-        each grupo in [['boletines-recientes', datos.ultimosDias], ['boletines-mas', datos.diasConMasAvisos]]
-          div(id=grupo[0] role="tabpanel" aria-labelledby=`tab-${grupo[0]}` hidden=(grupo[0] !== 'boletines-recientes'))
-            table.empresas-tabla
-              thead
-                tr
-                  th Fecha
-                  th.num Avisos
-              tbody
-                each d in grupo[1]
+                        a(href=`/juzgado/${j.slug}`)= j.nombre
+                      td.num= num(j.avisos)
+          div#tipos-avisos(role="tabpanel" aria-labelledby="tab-tipos-avisos" hidden)
+            +tablaCaja('Tipos de juicio con más movimientos')
+              table.empresas-tabla
+                thead
                   tr
-                    td
-                      a(href=`/fecha/${d.iso}`)= fechaLarga(d.iso)
-                    td.num= num(d.avisos)
+                    th Tipo de juicio
+                    th.num Movimientos
+                tbody
+                  each t in datos.tipos
+                    tr
+                      td
+                        a(href=`/buscar?${new URLSearchParams({ tipo: t.tipo })}`)= t.tipo
+                      td.num= num(t.avisos)
 
-      +tarjeta('⚖️', 'Juzgados y tipos de juicio', '/buscar', 'Buscar avisos')
-        +pestanas('juzgados', [{ id: 'juzgados-avisos', titulo: 'Juzgados con más avisos' }, { id: 'tipos-avisos', titulo: 'Tipos de juicio más frecuentes' }])
-        div#juzgados-avisos(role="tabpanel" aria-labelledby="tab-juzgados-avisos")
-          table.empresas-tabla
-            thead
-              tr
-                th Juzgado
-                th.num Avisos
-            tbody
-              each j in datos.juzgados
-                tr
-                  td
-                    a(href=`/juzgado/${j.slug}`)= j.nombre
-                  td.num= num(j.avisos)
-        div#tipos-avisos(role="tabpanel" aria-labelledby="tab-tipos-avisos" hidden)
-          table.empresas-tabla
-            thead
-              tr
-                th Tipo de juicio
-                th.num Avisos
-            tbody
-              each t in datos.tipos
-                tr
-                  td
-                    a(href=`/buscar?${new URLSearchParams({ tipo: t.tipo })}`)= t.tipo
-                  td.num= num(t.avisos)
-
-      +tarjeta('🗄️', 'Fuentes de datos', '/sources', 'De dónde vienen los datos')
-        p.
-          Boletín Judicial del Poder Judicial de la Ciudad de México. Cada aviso
-          lleva a la página exacta del PDF oficial donde se publicó, para
-          verificarlo contra el original.
+        +tarjeta('🗄️', 'Fuentes de datos', '/sources', 'De dónde vienen los datos')
+          p.
+            Boletín Judicial del Poder Judicial de la Ciudad de México. Cada movimiento
+            lleva a la página exacta del PDF oficial donde se publicó, para
+            verificarlo contra el original.
 
   +siteFooter()

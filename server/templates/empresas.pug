@@ -28,41 +28,55 @@ include mixins.pug
           | #{num(lista.total)} empresas · ordenar por
           = ' '
           if orden === 'nombre'
-            a(href=`/empresas?${new URLSearchParams(q ? { q } : {})}`) cantidad de avisos
+            a(href=`/empresas?${new URLSearchParams(q ? { q } : {})}`) cantidad de casos
             |  ·
             strong  nombre
           else
-            strong cantidad de avisos
+            strong cantidad de casos
             |  ·
             = ' '
             a(href=`/empresas?${new URLSearchParams(Object.assign(q ? { q } : {}, { orden: 'nombre' }))}`) nombre
 
-        table.empresas-tabla
-          thead
-            tr
-              th Empresa
-              th.num Avisos
-              th.num Como actora
-              th.num Como demandada
-              th.num Expedientes
-              th Período
-          tbody
-            each e in lista.rows
+        +tablaCaja('Empresas')
+          table.empresas-tabla
+            thead
               tr
-                td
-                  a(href=`/empresas/${e.slug}`)= e.nombre
-                td.num= num(e.avisos)
-                td.num= num(e.como_actora)
-                td.num= num(e.como_demandada)
-                td.num= num(e.expedientes || 0)
-                td.periodo= `${fechaCorta(e.primer_boletin)} a ${fechaCorta(e.ultimo_boletin)}`
+                th Empresa
+                th.num Casos
+                th
+                  +rolIcono('actora')
+                  |  Actora / 
+                  +rolIcono('demandada')
+                  |  demandada
+                th Período
+            tbody
+              each e in lista.rows
+                tr
+                  td
+                    a(href=`/empresas/${e.slug}`)= e.nombre
+                  td.num= num(e.expedientes || 0)
+                  //- Porcentaje de sus casos en cada lado. Un caso puede
+                  //- contar en los dos, así que pueden sumar más de 100.
+                  td.roles
+                    if e.expActora != null && e.expedientes
+                      +rolIcono('actora', 'Como actora:')
+                      = ` ${Math.round(100 * e.expActora / e.expedientes)}%`
+                      span.rol-sep  / 
+                      +rolIcono('demandada', 'Como demandada:')
+                      = ` ${Math.round(100 * e.expDemandada / e.expedientes)}%`
+                  td.periodo
+                    = `${fechaCorta(e.primer_boletin)} a ${fechaCorta(e.ultimo_boletin)}`
+                    br
+                    small.nota= `${num(e.avisos)} movimiento${e.avisos === 1 ? '' : 's'}`
         if !lista.rows.length
           p Sin empresas que coincidan.
 
         +paginacion(lista.pagina, lista.paginas, p => `/empresas?${new URLSearchParams(Object.assign({}, baseParams, { p }))}`)
 
       p.nota.
-        La empresa se reconoce por el nombre publicado en el boletín (no incluye
+        Un caso es un expediente. La flecha → es la parte de sus casos en que la
+        empresa demanda y ← la parte en que la demandan. Un caso puede contar en
+        los dos lados, así que pueden sumar más de 100%. La empresa se reconoce por el nombre publicado en el boletín (no incluye
         RFC), así que variantes muy distintas de un mismo nombre pueden figurar por
         separado. Solo se listan empresas: las personas físicas no se nombran.
 

@@ -23,24 +23,21 @@ include mixins.pug
         button(type="submit") Buscar
 
       .bloque
-        p.orden #{num(lista.total)} personas · ordenadas por cantidad de avisos
-        table.empresas-tabla
-          thead
-            tr
-              th Persona
-              th.num Avisos
-              th.num Como actora
-              th.num Como demandada
-              th Período
-          tbody
-            each p in lista.rows
+        p.orden #{num(lista.total)} personas · ordenadas por cantidad de movimientos
+        +tablaCaja('Personas')
+          table.empresas-tabla
+            thead
               tr
-                td
-                  a(href=`/personas/${p.slug}` rel="nofollow")= p.nombre
-                td.num= num(p.avisos)
-                td.num= num(p.como_actora)
-                td.num= num(p.como_demandada)
-                td.periodo= `${fechaCorta(p.primer_boletin)} a ${fechaCorta(p.ultimo_boletin)}`
+                th Persona
+                th.num Movimientos
+                th Período
+            tbody
+              each p in lista.rows
+                tr
+                  td
+                    a(href=`/personas/${p.slug}` rel="nofollow")= p.nombre
+                  td.num= num(p.avisos)
+                  td.periodo= `${fechaCorta(p.primer_boletin)} a ${fechaCorta(p.ultimo_boletin)}`
         if !lista.rows.length
           p Sin personas que coincidan.
 

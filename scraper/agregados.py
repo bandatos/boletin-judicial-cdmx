@@ -594,6 +594,26 @@ def estadisticas_incremental(conn, log, max_id_antes):
 # y un índice de 1.2 GB): por año del expediente y tipo, y por juzgado.
 
 
+DDL_RESUMEN_CASOS = "CREATE TABLE resumen_casos (organo TEXT, tipo TEXT, anio INT, n INT)"
+
+
+def resumen_casos_completo(conn):
+    """Casos (expedientes distintos) por órgano, tipo y año, sobre toda la
+    tabla (como en build_duck.py, con el tipo de su primer aviso en lugar del
+    más frecuente). Solo la primera vez en una base que no la tiene: después
+    se suma lo nuevo en resumen_incremental."""
+    conn.executescript(f"""
+        DROP TABLE IF EXISTS resumen_casos;
+        {DDL_RESUMEN_CASOS};
+        INSERT INTO resumen_casos
+            SELECT organo, tipo, anio, COUNT(*) FROM (
+                SELECT COALESCE(sala, juzgado) AS organo, MIN(tipo_juicio_norm) AS tipo, MAX(anio) AS anio
+                FROM entradas WHERE expediente IS NOT NULL AND COALESCE(sala, juzgado) IS NOT NULL
+                GROUP BY juzgado, sala, expediente)
+            GROUP BY 1, 2, 3;
+    """)
+
+
 def resumen_incremental(conn, max_id_antes):
     _sumar(conn, "resumen_anio_tipo", ["anio", "tipo"], ["n"],
            f"""SELECT anio, tipo_juicio_norm AS tipo, COUNT(*) AS n FROM entradas
@@ -601,3 +621,20 @@ def resumen_incremental(conn, max_id_antes):
     _sumar(conn, "resumen_juzgado", ["juzgado"], ["n"],
            f"""SELECT juzgado, COUNT(*) AS n FROM entradas
                WHERE id > {int(max_id_antes)} AND juzgado IS NOT NULL GROUP BY 1""")
+    # Casos: solo los que no tenían avisos antes de esta corrida (con el
+    # mismo tipo, para el conteo por tipo). Por idx_expediente.
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'resumen_casos'").fetchone():
+        resumen_casos_completo(conn)
+        return
+    # Casos nuevos: los que no tenían avisos antes de esta corrida (por
+    # idx_expediente). Un caso que ya estaba no se vuelve a contar.
+    m = int(max_id_antes)
+    _sumar(conn, "resumen_casos", ["organo", "tipo", "anio"], ["n"],
+           f"""SELECT organo, tipo, anio, COUNT(*) AS n FROM (
+                   SELECT COALESCE(n.sala, n.juzgado) AS organo, MIN(n.tipo_juicio_norm) AS tipo, MAX(n.anio) AS anio
+                   FROM entradas n
+                   WHERE n.id > {m} AND n.expediente IS NOT NULL AND COALESCE(n.sala, n.juzgado) IS NOT NULL
+                     AND NOT EXISTS (SELECT 1 FROM entradas o WHERE o.juzgado IS n.juzgado AND o.expediente = n.expediente
+                                     AND o.sala IS n.sala AND o.id <= {m})
+                   GROUP BY n.juzgado, n.sala, n.expediente)
+               GROUP BY 1, 2, 3""")

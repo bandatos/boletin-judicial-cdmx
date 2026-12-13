@@ -6,6 +6,7 @@ const { buildFixtureDb, buildFixtureScraperData } = require('./fixtures');
 process.env.DB_PATH = buildFixtureDb();
 process.env.SCRAPER_DATA_DIR = buildFixtureScraperData();
 process.env.NODE_ENV = 'development'; // evita minificación en el test de estáticos
+process.env.LIMITADOR = '0'; // el límite por IP se prueba en infra.test.js
 const { requestListener } = require('../lib/router');
 
 let server;
@@ -29,7 +30,7 @@ test('GET / responde 200 y trae el formulario de búsqueda', async () => {
   const { status, body } = await get('/buscar');
   assert.equal(status, 200);
   assert.match(body, /Boletín Judicial CDMX/);
-  assert.match(body, /<form id="search-box"/);
+  assert.match(body, /<form class="form-busqueda-resultados" id="search-box"/);
   assert.match(body, /name="q"/);
 });
 
@@ -38,9 +39,10 @@ test('GET /?q=... hace la búsqueda server-side y agrupa por expediente', async 
   assert.equal(status, 200);
   assert.match(html, /<mark>Thebart<\/mark>/);
   const body = html.replace(/<\/?mark>/g, '');
-  assert.match(body, /2 expedientes/);
+  assert.match(body, /2 casos/);
+  assert.doesNotMatch(body, /\(\d+ avisos\)/);
   assert.match(body, /Esquivel Thebart Alejandro/);
-  assert.match(body, /5 avisos|2 avisos/); // el detail de "N avisos" para el grupo con 2
+  assert.doesNotMatch(body, /class="exp-item-meta"/); // la tarjeta ya no cuenta movimientos
 });
 
 test('GET /?tipo=... filtra por tipo exacto', async () => {
@@ -66,7 +68,7 @@ test('GET /expediente/:idslug muestra el detalle con todos los avisos', async ()
   const { status, body } = await get('/expediente/2-esquivel-thebart-alejandro');
   assert.equal(status, 200);
   assert.match(body, /184\/2025/);
-  assert.match(body, /Avisos \(2\)/);
+  assert.match(body, /Qué pasó: 2 movimientos/);
 });
 
 test('GET /expediente/:id sin slug también funciona (parseInt ignora lo que sigue)', async () => {
@@ -92,17 +94,18 @@ test('GET /expediente/:idslug muestra la ficha sin PDF embebido y con links rela
   // Número para copiar, aclaración del contenido y qué hacer con el número.
   assert.match(body, /class="boton-copiar boton-texto"/);
   assert.match(body, /Lo que dice cada acuerdo no se publica/);
-  // Cabecera: datos, y una sola fila de acciones (copiar, guardar, correo,
-  // Mi Tribunal, orientación) con su ayuda.
+  // Rediseño 2026-11: número y juzgado arriba, último movimiento con el
+  // PDF, Guardar, resumen y, después de la línea de tiempo, qué hacer.
+  assert.match(body, /class="ficha-id"[\s\S]*184\/2025[\s\S]*class="expediente-titulo"/);
+  assert.match(body, /class="ultimo-mov"[\s\S]*class="datos-expediente"[\s\S]*class="ficha-acciones"><a class="ver-pdf boton ancho"[\s\S]*class="bloque-guardar"[\s\S]*boton-guardar/);
   assert.match(body, /class="exp-datos"[\s\S]*Secretaría A/);
-  // Dos niveles: seguir el expediente (guardar, correo) y utilidades y
-  // salidas (copiar, Mi Tribunal, orientación).
-  assert.match(body, /class="exp-acciones-principales"[\s\S]*boton-guardar[\s\S]*alerta-maqueta/);
-  assert.match(body, /class="exp-acciones-secundarias"[\s\S]*boton-copiar[\s\S]*Mi Tribunal[\s\S]*todo-derecho-vecino/);
-  assert.match(body, /class="exp-acciones-ayuda"/);
-  // Período de los avisos, en el título de la lista.
-  assert.match(body, /class="avisos-titulo"[^>]*>Avisos \(2\)<small> · del /);
-  assert.match(body, /Otros casos de TRIGÉSIMO DE LO FAMILIAR/);
+  assert.match(body, /class="que-hacer"[\s\S]*Mi Tribunal[\s\S]*todo-derecho-vecino[\s\S]*boton-copiar/);
+  // El correo de maqueta sale de la ficha pública.
+  assert.doesNotMatch(body, /<details class="alerta-maqueta/);
+  // La pregunta del equipo va después de los avisos.
+  assert.ok(body.indexOf('class="linea-tiempo"') < body.indexOf('id="intencion"'));
+  assert.match(body, /class="avisos-titulo"[^>]*>Qué pasó: 2 movimientos<small> · del /);
+  assert.match(body, /Otros casos del Juzgado Trigésimo de lo Familiar<\/a> \(1 caso\)/);
 });
 
 test('GET /expediente/:id/avisos devuelve la línea de tiempo sin layout', async () => {
@@ -116,7 +119,11 @@ test('GET /expediente/:id/avisos devuelve la línea de tiempo sin layout', async
 test('la búsqueda muestra cada expediente con los avisos encontrados y el enlace a la ficha', async () => {
   const { body } = await get('/buscar?q=esquivel');
   assert.match(body, /class="exp-item"[\s\S]*class="exp-item-num"[^>]*>Exp\. 184\/2025/);
-  assert.match(body, /2 avisos encontrados hasta el 5 de junio de 2026 · <a href="\/expediente\/\d+[^"]*" title="Abre la ficha del expediente 184\/2025[^"]*" data-accion="ver_detalles">Ver detalles<\/a>/);
+  // Tarjeta: partes, juzgado y número, último movimiento y Guardar.
+  assert.match(body, /class="exp-item-partes"[\s\S]*class="exp-item-id"[\s\S]*class="exp-item-num" href="\/expediente\/\d+[^"]*"[^>]*>Exp\. 184\/2025/);
+  assert.match(body, /Último movimiento: <time datetime="2026-06-05">5 jun\. 2026<\/time>/);
+  assert.doesNotMatch(body, /avisos encontrados/);
+  assert.match(body, /class="boton-guardar boton-guardar-chico"[^>]*data-id="\d+"/);
   // Sin despliegue de avisos ni enlaces a fechas o boletines: eso está en la ficha.
   assert.doesNotMatch(body, /class="exp-avisos"/);
   assert.doesNotMatch(body, /class="exp-item"[\s\S]*?class="ver-pdf"[\s\S]*?<\/article>/);
@@ -125,7 +132,8 @@ test('la búsqueda muestra cada expediente con los avisos encontrados y el enlac
 test('el header es igual en todas las páginas (salvo el ítem activo del menú)', async () => {
   const header = async path => (await get(path)).body
     .match(/<header class="site-header">[\s\S]*?<\/header>/)[0]
-    .replace(/ class="(activo)?"/g, '');
+    .replace(/ class="(activo)?"/g, '')
+    .replace(/ aria-current="page"/g, '');
   const home = await header('/');
   for (const path of ['/buscar', '/expediente/2', '/fecha', '/sources']) {
     assert.equal(await header(path), home, `header distinto en ${path}`);
@@ -148,7 +156,7 @@ test('GET /sources explica el origen de los datos y las limitaciones', async () 
   assert.match(body, /No incluye/);
   assert.match(body, /Domicilios, RFC/);
   assert.match(body, /Empresas identificadas/);
-  assert.match(body, /\d+(\.\d)?% de los avisos queda clasificado/);
+  assert.match(body, /\d+(\.\d)?% de los movimientos queda clasificado/);
   assert.match(body, /Conjunto de datos original/);
 });
 
@@ -230,7 +238,7 @@ test('findExcerpt elige la aparición del expediente más cercana a la actora', 
 test('GET /juzgado/:slug lista los expedientes de ese juzgado', async () => {
   const { status, body } = await get('/juzgado/trigesimo-de-lo-familiar');
   assert.equal(status, 200);
-  assert.match(body, /TRIGÉSIMO DE LO FAMILIAR/);
+  assert.match(body, /<h1>Juzgado Trigésimo de lo Familiar<\/h1>/);
   assert.match(body, /184\/2025/);
   assert.doesNotMatch(body, /722\/2016/); // es de otro juzgado
 });
@@ -262,8 +270,8 @@ test('GET /fecha abre el último boletín con calendario y órganos', async () =
   const { status, body } = await get('/fecha');
   assert.equal(status, 200);
   assert.match(body, /viernes 5 de junio de 2026/);
-  assert.match(body, /class="cal-day selected"/);
-  assert.match(body, /TRIGÉSIMO DE LO FAMILIAR/);
+  assert.match(body, /class="cal-day ab-ayuda selected"/);
+  assert.match(body, /Juzgado Trigésimo de lo Familiar/);
   assert.match(body, /<meta name="robots" content="noindex">/);
 });
 
@@ -287,7 +295,7 @@ test('GET /fecha/:iso?q= filtra en todo el día; día sin boletín y fecha invá
 
 test('GET /?q=NNN/AAAA busca por expediente', async () => {
   const { body } = await get('/buscar?q=' + encodeURIComponent('184/2025'));
-  assert.match(body, /1 expediente\b/);
+  assert.match(body, /1 caso\b/);
   assert.match(body, /Exp\. 184\/2025/);
 });
 
@@ -321,8 +329,10 @@ test('GET /empresas/:slug muestra expedientes sin nombrar personas', async () =>
   assert.match(body, /persona\(s\) física\(s\)/);
   assert.match(body, /href="\/empresas\/banco-ejemplo"/);
   // Misma tarjeta que la búsqueda: avisos y fecha, y la ficha para el detalle.
-  assert.match(body, /class="exp-item"[\s\S]*avisos? hasta el|class="exp-item"[\s\S]*1 aviso, del/);
-  assert.match(body, />Ver detalles<\/a>/);
+  assert.match(body, /class="exp-item"[\s\S]*Último movimiento:/);
+  assert.match(body, /class="exp-item-num"/);
+  // Reportar este perfil lleva a la sección de reportes de privacidad.
+  assert.match(body, /href="\/privacidad#reportar"[^>]*>Reportar este perfil/);
   assert.doesNotMatch(body, /<meta name="robots" content="noindex">/);
   assert.doesNotMatch(body, PERSONAS_FIXTURE);
   assert.equal((await get('/empresas/no-existe')).status, 404);
@@ -342,8 +352,10 @@ test('el texto del aviso se lee también de .txt.gz', async () => {
 test('GET / es la portada: buscador general, tablas y sin nombres de personas', async () => {
   const { status, body } = await get('/');
   assert.equal(status, 200);
-  assert.match(body, /<h1>¿No sabes el número de expediente\?<\/h1>/);
-  assert.match(body, /<form method="GET" action="\/buscar"/);
+  assert.match(body, /<h1>Encuentra un juicio con el nombre de cualquiera de las partes<\/h1>/);
+  assert.match(body, /<form class="form-busqueda" method="GET" action="\/buscar" role="search"/);
+  // Las tablas y el gráfico quedan solo en escritorio.
+  assert.match(body, /class="solo-escritorio"[\s\S]*role="tablist"/);
   assert.match(body, /href="\/empresas\/constructora-ejemplo"/);
   assert.match(body, /href="\/fecha\/2026-06-05"/);
   assert.match(body, /href="\/juzgado\/decimo-de-lo-civil"/);
@@ -360,15 +372,15 @@ test('todas las páginas llevan la marca de Bandatos y ninguna la de Sociedad.in
   }
 });
 
-test('la portada tiene las cifras como links en la caja del buscador y los botones afuera', async () => {
+test('la portada: la caja primero, sin cifras, y las secciones como enlaces', async () => {
   const { body } = await get('/');
-  const caja = body.match(/<section class="infobanner">[^]*?<\/section>/)[0];
-  assert.match(caja, /<a href="\/empresas">2 empresas<\/a>/);
-  assert.match(caja, /<a href="\/personas">2 personas<\/a>/);
-  assert.match(caja, /<a href="\/fecha">boletines de 2025 a 2026<\/a>/);
-  assert.doesNotMatch(caja, /acciones-portada/);
+  const hero = body.match(/<section class="portada-hero">[^]*?<\/section>/)[0];
+  assert.match(hero, /placeholder="Nombre y apellidos"/);
+  assert.doesNotMatch(hero, /empresas<\/a>/);
+  // El último boletín, a un toque: quien vuelve entra directo a la página del día.
+  assert.match(hero, /<p class="portada-hoy"><a href="\/fecha\/\d{4}-\d{2}-\d{2}">Ver el último boletín →<\/a>/);
   const botones = body.match(/<nav class="acciones-portada"[^]*?<\/nav>/)[0];
-  for (const href of ['/empresas', '/personas', '/fecha', '/sources']) {
+  for (const href of ['/empresas', '/fecha', '/sources']) {
     assert.match(botones, new RegExp(`href="${href}"`));
   }
 });
@@ -434,7 +446,7 @@ test('el paginador sin total conocido muestra la siguiente pero no la última', 
   assert.match(html, /150\+/);
 });
 
-test('el conteo de una búsqueda grande dice "más de 5,000" y pagina sin NaN', () => {
+test('el conteo de una búsqueda grande dice "muchos casos" y pagina sin NaN', () => {
   const { renderTemplate } = require('../lib/views');
   const db = require('../lib/db');
   const html = renderTemplate('index', {
@@ -443,7 +455,7 @@ test('el conteo de una búsqueda grande dice "más de 5,000" y pagina sin NaN', 
     groups: [], hrefPagina: n => `/buscar?q=x&p=${n}`, formAction: '/buscar', heading: null,
     candidatos: db.CANDIDATOS, porPagina: db.EXPEDIENTES_POR_PAGINA,
   });
-  assert.match(html, /Más de 5,000 avisos/);
+  assert.match(html, /Muchos casos/);
   assert.doesNotMatch(html, /NaN/);
   assert.match(html, /href="\/buscar\?q=x&amp;p=3"/);
 });
@@ -502,7 +514,8 @@ test('accesibilidad: main, salto al contenido, un h1, selects con nombre y sin e
   }
   const buscar = (await get('/buscar')).body;
   assert.match(buscar, /<select id="tipo" name="tipo" aria-label="Tipo de juicio">/);
-  assert.match(buscar, /class="chart" role="img" aria-label="[^"]*\d{4}: /);
+  assert.match(buscar, /class="chart" role="group" aria-label="[^"]*"/);
+  assert.match(buscar, /role="img" aria-label="\d{4}: /);
 });
 
 test('con una búsqueda no se muestra el gráfico general; sin resultados hay sugerencias', async () => {
@@ -523,16 +536,16 @@ test('búsqueda: expediente en otros formatos y combinado con un nombre', async 
 
 test('búsqueda: fichas que coinciden, prefijo y palabras del mismo lado', async () => {
   const body = (await get('/buscar?q=garcia')).body;
-  assert.match(body, /Fichas que coinciden/);
+  assert.match(body, /¿Buscas a alguna de estas personas\?/);
   assert.match(body, /href="\/personas\/garcia-perez-juan"/);
   assert.match((await get('/buscar?' + new URLSearchParams({ q: 'esquivel theb' }))).body, /Exp\. 184\/2025/, 'prefijo de la última palabra');
   // "tello thebart": cada palabra está en un lado distinto del juicio 722/2016;
   // como ningún aviso las tiene juntas, se avisa y se muestran igual.
   const repartidas = (await get('/buscar?' + new URLSearchParams({ q: 'tello thebart' }))).body;
-  assert.match(repartidas, /Ningún aviso tiene todas esas palabras del mismo lado/);
+  assert.match(repartidas, /Ningún caso tiene todas esas palabras del mismo lado/);
   assert.match(repartidas, /Exp\. 722\/2016/);
   const juntas = (await get('/buscar?' + new URLSearchParams({ q: 'esquivel thebart' }))).body;
-  assert.doesNotMatch(juntas, /Ningún aviso tiene todas esas palabras del mismo lado/);
+  assert.doesNotMatch(juntas, /Ningún caso tiene todas esas palabras del mismo lado/);
 });
 
 test('¿Quisiste decir…? ante una errata, y nada si la búsqueda está bien escrita', async () => {
@@ -565,15 +578,84 @@ test('Mis expedientes: página noindex y API con ids numéricos y tope', async (
   assert.equal(datos.expedientes[1].encontrado, false);
 });
 
-test('maqueta de alertas: el correo nunca se envía y la vista previa usa el expediente', async () => {
+test('maqueta de alertas: ya no está en la ficha, la vista previa sigue', async () => {
   const ficha = await get('/expediente/1');
-  const campo = ficha.body.match(/<input id="alerta-correo"[^>]*>/)[0];
-  assert.doesNotMatch(campo, /name=/);
+  assert.doesNotMatch(ficha.body, /alerta-correo/);
   const previa = await get('/alertas/ejemplo?id=1');
   assert.equal(previa.status, 200);
   assert.match(previa.body, /vista previa/);
   assert.match(previa.body, /no es una notificación oficial/);
   assert.equal((await get('/alertas/ejemplo?id=x')).status, 404);
+});
+
+test('rediseño: resumen narrativo en la ficha, sin IA y con enlaces a los avisos', async () => {
+  const { body } = await get('/expediente/2');
+  assert.match(body, /class="resumen"[\s\S]*Lo que pasó, en resumen/);
+  assert.match(body, /Escrito por un programa con reglas fijas, sin IA\./);
+  assert.match(body, /href="\/sources#resumenes"/);
+  // Cada aviso de la línea de tiempo tiene un ancla para el resumen.
+  assert.match(body, /<li[^>]* id="aviso-\d+"/);
+});
+
+test('rediseño: Mis casos, la dirección vieja redirige y la API acepta POST', async () => {
+  const r = await fetch(base + '/mis-expedientes', { redirect: 'manual' });
+  assert.equal(r.status, 301);
+  assert.equal(r.headers.get('location'), '/mis-casos');
+  const { status, body } = await get('/mis-casos');
+  assert.equal(status, 200);
+  assert.match(body, /<h1 class="titulo-seccion">Mis casos<\/h1>/);
+  assert.match(body, /No guardamos tu lista en el servidor/);
+  const post = await fetch(base + '/api/expedientes', {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'ids=1,2',
+  });
+  assert.equal(post.status, 200);
+  assert.equal(JSON.parse(await post.text()).expedientes.length, 2);
+});
+
+test('/api/textos/:id trae los textos de todos los movimientos en un pedido', async () => {
+  const r = await fetch(base + '/api/textos/1');
+  assert.equal(r.status, 200);
+  const j = await r.json();
+  assert.ok(j.textos && Object.keys(j.textos).length >= 1);
+  assert.equal((await fetch(base + '/api/textos/999999')).status, 404);
+});
+
+test('rediseño: novedades de Mis casos sin correo (punto en el encabezado y aviso en la portada)', async () => {
+  const { body } = await get('/');
+  assert.match(body, /<span class="nuevos-casos" data-nuevos-casos hidden>/);
+  assert.match(body, /<p class="novedades-casos" id="novedades-casos" hidden><a href="\/mis-casos"><\/a><\/p>/);
+  const priv = (await get('/privacidad')).body;
+  assert.match(priv, /boletin-casos-movidos/);
+});
+
+test('rediseño: metodología, privacidad y menú Más', async () => {
+  const r = await fetch(base + '/metodologia', { redirect: 'manual' });
+  assert.equal(r.status, 301);
+  const met = await get('/sources');
+  assert.equal(met.status, 200);
+  assert.match(met.body, /id="resumenes"/);
+  assert.match(met.body, /github\.com\/bandatos\/boletin-judicial-cdmx\/blob\/main\/scraper\/PARSEO\.md/);
+  assert.match(met.body, /Lo que corre\s+todos los días no usa IA/);
+  const priv = await get('/privacidad');
+  assert.equal(priv.status, 200);
+  assert.match(priv.body, /id="reportar"/);
+  assert.match(priv.body, /Secretaría Anticorrupción y Buen Gobierno/);
+  const { body } = await get('/');
+  assert.match(body, /<button class="abrir-mas" type="button" aria-expanded="false" aria-controls="menu-mas">Más<\/button>/);
+  assert.match(body, /href="\/privacidad"/);
+});
+
+test('rediseño: la app instalable tiene manifest y service worker', async () => {
+  const m = await fetch(base + '/manifest.webmanifest');
+  assert.equal(m.status, 200);
+  const man = JSON.parse(await m.text());
+  assert.equal(man.display, 'standalone');
+  assert.match(man.start_url, /origen=pwa/);
+  assert.ok(man.icons.some(i => i.sizes === '512x512'));
+  const sw = await fetch(base + '/sw.js');
+  assert.equal(sw.status, 200);
+  assert.match(sw.headers.get('content-type'), /javascript/);
+  assert.match((await get('/')).body, /<link rel="manifest" href="\/manifest.webmanifest">/);
 });
 
 test('sin tablas de estadísticas (base vieja) las secciones nuevas dan 404 y no salen en el menú', async () => {
@@ -612,6 +694,8 @@ test('la búsqueda con resultados trae la pregunta de intención, con el formula
   const { body } = await get('/buscar?q=thebart');
   assert.match(body, /<section class="intencion" id="intencion"/);
   assert.match(body, /localStorage\.getItem\('boletin-intencion'\)/);
+  // Una vez por navegador aunque no se responda (behavior.js la marca al verse).
+  assert.match(body, /localStorage\.getItem\('boletin-intencion-mostrada'\)\) c \+= ' intencion-vista'/);
   assert.match(body, /data-valor="propio"/);
   assert.match(body, /<form class="opinion" action="\/opinion" method="POST" data-lugar="pregunta"/);
   assert.doesNotMatch(body, /docs\.google\.com/);
@@ -661,7 +745,9 @@ test('la ficha de expediente trae la pregunta de intención y la invitación con
   assert.match(body, /data-lugar="reoferta"/);
   assert.match(body, /id="reoferta"/);
   assert.match(body, /<form class="opinion"[^>]*data-lugar="pdf"/);
-  assert.match(body, /id="op-pdf-bueno"/);
+  assert.match(body, /<legend>¿Encontraste lo que buscabas\?<\/legend>/);
+  assert.match(body, /<input type="radio" name="encontro" value="parte">/);
+  assert.doesNotMatch(body, /name="bueno"/);
 });
 
 // ── Formulario de opinión: el server reenvía a un Google simulado ──
@@ -701,6 +787,16 @@ test('POST /opinion reenvía a Google con los campos del formulario', async () =
   assert.equal(g.get('entry.' + parseInt('3eb00f50', 16)), 'Por trabajo (casos de clientes, periodismo, investigación)');
   assert.equal(g.get('entry.' + parseInt('1bfe728e', 16)), 'Ana');
   assert.equal(g.get('entry.' + parseInt('792af782', 16)), 'Acepto');
+});
+
+test('POST /opinion: "¿Encontraste lo que buscabas?" alcanza sola y va a su pregunta de Google', async () => {
+  recibidos.length = 0;
+  const r = await opinar({ encontro: 'parte' });
+  assert.equal(r.status, 200);
+  assert.equal(recibidos[0].get('entry.' + parseInt('3554b32a', 16)), 'En parte');
+  const invalida = await opinar({ encontro: 'quizas' });
+  assert.equal(JSON.parse(invalida.body).error, 'vacio');
+  assert.equal(recibidos.length, 1);
 });
 
 test('POST /opinion: "otro" va como opción Otro de Google', async () => {
@@ -750,10 +846,11 @@ test('sin JS: POST /opinion redirige a la página de gracias, y con error vuelve
   assert.equal(ok.status, 303);
   assert.equal(ok.location, '/opinion?enviado=1');
   assert.match((await get('/opinion?enviado=1')).body, /¡Gracias! Lo leemos todo\./);
-  const mal = await opinar({ bueno: 'mi texto', nombre: 'Ana' }, { json: false });
+  const mal = await opinar({ encontro: 'no', falta: 'mi texto', nombre: 'Ana' }, { json: false });
   assert.equal(mal.status, 400);
   assert.match(mal.body, /marca que aceptas/);
   assert.match(mal.body, />mi texto<\/textarea>/);
+  assert.match(mal.body, /<input type="radio" name="encontro" value="no" checked>/);
 });
 
 test('GET /opinion muestra el formulario, linkeado desde el pie; otros métodos y rutas no aceptan POST', async () => {

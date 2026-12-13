@@ -4,25 +4,25 @@ include mixins.pug
 include _metodo.pug
 
 //- /tipos: tipos de juicio con más avisos. Se indexa: no nombra personas.
-+head(`Tipos de juicio en la Ciudad de México: ${siteTitle}`, 'Cuántos avisos y sentencias publica el Boletín Judicial de la Ciudad de México por tipo de juicio, y cuánto tardan en llegar a sentencia.')
++head(`Tipos de juicio en la Ciudad de México: ${siteTitle}`, 'Cuántos movimientos y sentencias publica el Boletín Judicial de la Ciudad de México por tipo de juicio, y cuánto tardan en llegar a sentencia.')
   +siteHeader('tipos')
   +breadcrumbs([[siteTitle, '/'], ['Tipos de juicio']])
   main#contenido
     .container.estadisticas-view
       h1.titulo-seccion Tipos de juicio
-      p.intro Los #{datos.filas.length} tipos de juicio con más avisos en #{datos.ventana}, con la variación contra los 12 meses anteriores.
+      p.intro Los #{datos.filas.length} tipos de juicio con más movimientos en #{datos.ventana}, con la variación contra los 12 meses anteriores.
       +notaMetodo(datos.ventana, datos.anioDuracion)
-      .tabla-scroll
+      +tablaCaja('Tipos de juicio')
         table.empresas-tabla.tabla-desempeno
           caption.visualmente-oculto Tipos de juicio, #{datos.ventana}
           thead
             tr
               th Tipo de juicio
-              th.num Avisos
+              th.num Movimientos
               th.num Variación
               th.num Sentencias
-              th.num= `Tiempo hasta sentencia (${datos.anioDuracion})`
-              th.num Avisos desde 2016
+              th.num= `Del primer movimiento a la sentencia (${datos.anioDuracion})`
+              th.num Movimientos desde 2016
           tbody
             each f in datos.filas
               tr

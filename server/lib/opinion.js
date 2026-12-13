@@ -15,7 +15,7 @@ const formResponse = () => process.env.OPINION_FORM_URL || config.formResponse;
 
 function limpiar(campos) {
   const d = {};
-  for (const k of ['bueno', 'falta', 'nombre', 'contacto', 'intencion', 'lugar', 'acepto', 'sitio']) {
+  for (const k of ['encontro', 'bueno', 'falta', 'nombre', 'contacto', 'intencion', 'lugar', 'acepto', 'sitio']) {
     d[k] = String(campos[k] || '').replace(/\r\n/g, '\n').trim();
   }
   return d;
@@ -24,7 +24,8 @@ function limpiar(campos) {
 // Devuelve el código de error o null.
 function validar(d) {
   for (const [k, max] of Object.entries(LARGO)) if (d[k].length > max) return 'largo';
-  if (!d.bueno && !d.falta) return 'vacio';
+  // "bueno" ya no está en el formulario (2026-12): se acepta por páginas en caché.
+  if (!config.encontro[d.encontro] && !d.bueno && !d.falta) return 'vacio';
   if ((d.nombre || d.contacto) && d.acepto !== 'si') return 'consentimiento';
   return null;
 }
@@ -32,6 +33,7 @@ function validar(d) {
 function cuerpoGoogle(d) {
   const c = config.campos;
   const b = new URLSearchParams();
+  if (config.encontro[d.encontro]) b.append(entry(c.encontro), config.encontro[d.encontro]);
   if (d.bueno) b.append(entry(c.bueno), d.bueno);
   if (d.falta) b.append(entry(c.falta), d.falta);
   if (config.intencion[d.intencion]) {
@@ -85,7 +87,7 @@ async function recibir(req, campos) {
 }
 
 const MENSAJES = {
-  vacio: 'Escribe algo en al menos uno de los dos campos.',
+  vacio: 'Responde si encontraste lo que buscabas o escribe qué te faltó.',
   consentimiento: 'Para dejarnos tus datos, marca que aceptas que te contactemos.',
   largo: 'El texto es demasiado largo.',
   limite: 'Recibimos varios envíos seguidos. Intenta de nuevo en un rato.',

@@ -1,6 +1,8 @@
 include head.pug
 include chrome.pug
 
+- const GH = 'https://github.com/bandatos/boletin-judicial-cdmx'
+
 +head(`Boletín Judicial del PJCDMX: fuente de datos — ${siteTitle}`, `De dónde vienen los datos de ${siteTitle}: el Boletín Judicial del Poder Judicial de la Ciudad de México, qué incluye, qué no y cómo se procesa.`)
   +siteHeader('fuentes')
   +breadcrumbs([[siteTitle, '/'], ['Fuentes']])
@@ -27,7 +29,7 @@ include chrome.pug
             span.campo-titulo Boletines
             span.campo-valor= num(stats.boletines)
           .campo
-            span.campo-titulo Avisos
+            span.campo-titulo Movimientos
             span.campo-valor= num(stats.totalEntradas)
           if stats.empresas
             .campo
@@ -43,14 +45,14 @@ include chrome.pug
         p.
           La publicación oficial con la que los juzgados y salas del Poder Judicial
           de la Ciudad de México notifican sus acuerdos a las partes. Se publica en
-          PDF cada día hábil, con entre 300 y 500 páginas por día. Cada aviso dice
+          PDF cada día hábil, con entre 300 y 500 páginas por día. Cada movimiento dice
           quiénes son las partes, el tipo de juicio, el número de expediente y el
           órgano que dictó el acuerdo.
         .acciones-ficha
           a.boton-borde(href="https://consultabpj.poderjudicialcdmx.gob.mx:2096/consultaboletinpjcdmx" target="_blank" rel="noopener") Conjunto de datos original
 
       article.texto-panel
-        section
+        section#como-trabajamos
           h2 Cómo trabajamos
           p.
             #[strong= siteTitle] toma cada boletín publicado por el PJCDMX y lo
@@ -58,14 +60,31 @@ include chrome.pug
           h3 El proceso en términos simples:
           ol
             li #[strong Descarga:] se consulta el índice del portal oficial y se baja el PDF de cada boletín.
-            li #[strong Extracción de texto:] se lee el texto de cada página, conservando en qué página está cada aviso.
-            li #[strong Separación en avisos:] un parser identifica en cada aviso las partes, el tipo de juicio, el expediente y el juzgado o sala.
-            li #[strong Tipos de juicio:] las abreviaturas se normalizan contra una lista de tipos reales; el #{stats.pctConTipo}% de los avisos queda clasificado.
+            li #[strong Extracción de texto:] se lee el texto de cada página, conservando en qué página está cada movimiento.
+            li #[strong Separación en movimientos:] un parser identifica en cada movimiento las partes, el tipo de juicio, el expediente y el juzgado o sala. Las reglas están en #[a(href=`${GH}/blob/main/scraper/PARSEO.md`) las notas de parseo].
+            li #[strong Tipos de juicio:] las abreviaturas se normalizan contra una lista de tipos reales; el #{stats.pctConTipo}% de los movimientos queda clasificado.
             li #[strong Empresas:] se reconocen las partes que son empresas por su forma societaria (S.A. de C.V., S. de R.L., Institución de Banca, etc.).
             li #[strong Personas:] el resto de las partes con forma de nombre propio se agrupan por nombre, sin CURP ni otro dato que distinga a dos personas homónimas.
+          h3#ia Qué hace un programa y dónde se usó IA
+          p.
+            Usamos inteligencia artificial para escribir buena parte del código y para
+            estudiar los primeros PDF hasta entender cómo están armados. Lo que corre
+            todos los días no usa IA: la descarga, la actualización y lo que ves en cada
+            perfil y expediente lo produce código con reglas fijas, que da siempre el
+            mismo resultado con el mismo boletín. Ningún nombre ni movimiento se manda a un
+            servicio de IA ni a otra empresa para procesarlo. La actualización diaria
+            está en #[a(href=`${GH}/blob/main/scraper/diario.py`) scraper/diario.py] y la
+            forma de reconocer personas y empresas, en #[a(href=`${GH}/blob/main/scraper/boletin_rs/src/partes.rs`) partes.rs].
+          p#resumenes.
+            Los resúmenes de expedientes, personas y empresas también son plantillas:
+            cada frase sale de un dato de la base, como una fecha, un tipo de acuerdo o
+            una parte. Por eso no inventan, pero tampoco interpretan: no dicen qué
+            contiene un acuerdo ni si un juicio terminó por convenio. Están en
+            #[a(href=`${GH}/blob/main/server/lib/resumenes.js`) server/lib/resumenes.js]
+            y todo el código es abierto en #[a(href=GH) github.com/bandatos/boletin-judicial-cdmx].
           p.
             #[strong Principio fundamental:] no reemplazamos la fuente oficial. Cada
-            aviso lleva a la página exacta del PDF donde se publicó, para verificarlo
+            movimiento lleva a la página exacta del PDF donde se publicó, para verificarlo
             contra el original.
 
         hr
@@ -83,7 +102,7 @@ include chrome.pug
               h3 No incluye
               ul
                 li Juicios federales (amparos, juzgados de distrito) ni de otros estados.
-                li El contenido del expediente: solo el aviso de que hubo un acuerdo.
+                li El contenido del expediente: solo que hubo un acuerdo.
                 li Domicilios, RFC ni ubicación de los inmuebles en disputa.
 
         hr
@@ -101,18 +120,45 @@ include chrome.pug
         section
           h2 Glosario
           dl.glosario
-            dt Aviso
-            dd Cada línea del boletín: avisa que un juzgado o sala dictó un acuerdo en un expediente. Un mismo juicio acumula muchos avisos a lo largo del tiempo.
+            dt Movimiento
+            dd Cada vez que un juicio aparece en la lista de acuerdos del boletín. Puede informar uno o varios acuerdos, una audiencia o una sentencia. Un mismo juicio acumula muchos movimientos a lo largo del tiempo.
+            dt Acuerdo
+            dd Lo que decide el juzgado o la sala. El boletín informa que lo hubo, no lo que dice.
             dt Expediente
             dd El número del juicio en un juzgado ("184/2025": el juicio 184 que entró en 2025). El número se repite entre juzgados: un expediente se identifica por número y juzgado.
             dt Actora y demandada
-            dd Quien inicia el juicio (actora) y contra quien se presenta (demandada).
+            dd
+              | Quien inicia el juicio (actora, 
+              +rolIcono('actora')
+              | ) y contra quien se presenta (demandada, 
+              +rolIcono('demandada')
+              | ). En el sitio, esas flechas marcan de qué lado está cada parte.
             dt Juzgado y sala
             dd El juzgado resuelve en primera instancia; la sala revisa en segunda instancia (apelaciones).
             dt Tipo de juicio
             dd La clase de procedimiento: ordinario civil, especial hipotecario, controversia familiar, sucesorio, etc.
             dt Boletín Judicial
             dd La publicación oficial del Poder Judicial de la Ciudad de México donde se notifican los acuerdos, cada día hábil.
+
+        hr
+
+        //- Revisado contra el texto de los boletines en diciembre de 2026
+        //- (docs/textos-del-boletin-2026-12.md). Lo no confirmado se dice.
+        section#como-leemos
+          h2 Cómo leemos las abreviaturas del boletín
+          p Los juzgados escriben con abreviaturas propias. Las revisamos contra el texto de los boletines. Esto es lo que hacemos con cada una y lo que todavía falta confirmar:
+          dl.glosario
+            dt «Aud. 801», «Aud. 272-B»
+            dd
+              | El número es un artículo del #[a(href="https://data.consejeria.cdmx.gob.mx//images/leyes/codigos/Codigo_Procedimientos_Civiles_DF_2.2.pdf" target="_blank" rel="noopener") Código de Procedimientos Civiles para el Distrito Federal]: el boletín lo escribe muchas veces seguido de «Cpc» («Aud. 801 Cpc»). En la ficha se muestra como «art. 801 del Código de Procedimientos Civiles». Cuando dice una hora («Aud. 10 Hrs») se deja como está.
+            dt «Secc. Segunda»
+            dd En los juicios sucesorios, la sección del juicio (primera a cuarta). Casi todas las entradas con «Secc.» son sucesorios. Que las cuatro secciones sean sucesión, inventario, administración y partición sale de trabajos académicos; todavía no lo confirmamos en el Código.
+            dt «(Marca: Y)»
+            dd Una o dos letras que el boletín pone al final de muchas entradas («Dada Nueva Cuenta Y.», «Acuerdo C»). Todavía no sabemos qué significan: las mostramos aparte para no mezclarlas con lo que escribió el juzgado.
+            dt «Sucesión de …»
+            dd El boletín escribe la sucesión de varias formas («Pérez Juan su Sucesión», «Rosa su Sucesión Cruz Bautista»). En el sitio todas se muestran como «Sucesión de», con el nombre en el orden publicado.
+            dt Otras abreviaturas
+            dd Solo se expanden las de significado seguro («Acdo.» acuerdo, «Inc.» incidente, «Exh.» exhorto, «Mp» Ministerio Público). Las demás quedan como en el boletín. El texto original de cada movimiento se puede ver en la ficha, en «Ver cómo salió cada movimiento en el boletín», y en el PDF oficial.
 
         hr
 
@@ -130,9 +176,13 @@ include chrome.pug
         section
           h2 Limitaciones
           ul
-            li #[strong Interpretación del texto:] el boletín se lee con reglas; en avisos con formato inusual puede haber errores.
+            li #[strong Interpretación del texto:] el boletín se lee con reglas; en movimientos con formato inusual puede haber errores. Cada movimiento enlaza a la página del PDF oficial para revisarlo.
+            li #[strong Personas con el mismo nombre:] se ven como una sola, porque el boletín no publica CURP ni otro dato que las distinga.
+            li #[strong Fin del juicio:] el boletín no informa qué dice cada acuerdo ni cuándo termina un juicio por convenio o desistimiento.
             li #[strong Empresas sin RFC:] una empresa se identifica por su nombre, así que variantes muy distintas pueden figurar por separado.
             li #[strong Año del expediente:] el año de los filtros de búsqueda es el del expediente, no el de publicación.
+          p.reportar
+            a(href="/privacidad#reportar") Reportar un error o un perfil
 
         hr
 

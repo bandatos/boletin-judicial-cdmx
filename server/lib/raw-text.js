@@ -122,7 +122,8 @@ function buscarExcerpt(fullText, { actora, expediente, marca }) {
   if (ugj && !/Núm\. Exp\./.test(ugj[0])) fin += ugj[0].length;
   else {
     // El punto final, o un sufijo corto ("Tomo II.", "Principal.").
-    const m = cola.match(/^[^.]*\./);
+    // "Secc. Segunda." lleva dos puntos: la sección del sucesorio.
+    const m = cola.match(/^\s*Secc\.\s*[A-Za-zÁÉÍÓÚáéíóú]+\./) || cola.match(/^[^.]*\./);
     if (m && m[0].length <= 25) fin += m[0].length;
   }
   return joined.slice(mejor.inicio, fin).trim();

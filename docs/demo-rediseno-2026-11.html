@@ -1,0 +1,1489 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Demo del rediseño: Boletín Judicial CDMX (noviembre de 2026)</title>
+<style>
+/* Paleta de Bandatos (server/static/css/headStyle.css). La serie de los
+   gráficos es --dato (#3d7a3a): pasa el validador de dataviz contra
+   --bg-card. #2c5a2a no pasa (fuera de la banda de luminosidad). */
+*, *::before, *::after { box-sizing: border-box; }
+:root {
+  color-scheme: light;
+  --verde: #2c5a2a; --verde-claro: #3d7a3a; --rojo: #a62c2c; --rojo-oscuro: #8a2222;
+  --negro: #1a1a1a; --crema: #f6f2eb; --crema-oscuro: #e8e2d8;
+  --fg: var(--negro); --fg-muted: #5e5a52; --border: #d9d1c3;
+  --bg: var(--crema); --bg-card: #fffdf9; --bg-soft: var(--crema-oscuro);
+  --dato: #3d7a3a; --grilla: #e3dccf;
+  --radius: 8px; --foco: #1f4fbf;
+  --nota: #fff4c7; --nota-borde: #c9a227;
+}
+body {
+  margin: 0; font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color: var(--fg); background: #ebe6dc;
+}
+a { color: var(--verde); }
+:focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
+.visualmente-oculto { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }
+html { scroll-behavior: smooth; }
+
+/* ── Página de revisión ── */
+.saltar { position: absolute; left: -999px; top: 0; background: var(--bg-card); padding: .5rem 1rem; z-index: 10; }
+.saltar:focus { left: 1rem; }
+.rev-cab { background: var(--negro); color: #f6f2eb; padding: 1.5rem 1.25rem; }
+.rev-cab h1 { margin: 0 0 .5rem; font-size: 1.6rem; }
+.rev-cab p { margin: .25rem 0; max-width: 60rem; color: #ddd6c8; }
+.rev-cab a { color: #b9dcb4; }
+.rev-cuerpo { max-width: 1180px; margin: 0 auto; padding: 1rem 1.25rem 4rem; }
+.rev-indice { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0 0; padding: 0; list-style: none; }
+.rev-indice a { display: inline-block; padding: .4rem .75rem; background: var(--bg-card); border: 1px solid var(--border); border-radius: 999px; text-decoration: none; color: var(--fg); font-size: .9rem; }
+.rev-indice a:hover { border-color: var(--verde); }
+.rev-controles { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem 1.25rem; margin: 1.5rem 0; }
+.rev-controles fieldset { border: 0; margin: 0; padding: 0; }
+.rev-controles legend { font-weight: 700; padding: 0; margin-bottom: .4rem; }
+.rev-controles label { display: inline-flex; align-items: center; gap: .35rem; margin: 0 1.25rem .25rem 0; min-height: 44px; }
+.rev-controles input { width: 1.15rem; height: 1.15rem; accent-color: var(--verde); }
+.rev-controles p { margin: .25rem 0 0; color: var(--fg-muted); font-size: .9rem; }
+
+.rev-pantalla { display: grid; grid-template-columns: var(--col-disp, 400px) 1fr; gap: 2rem; align-items: start; margin: 3rem 0; scroll-margin-top: 1rem; }
+.rev-pantalla > h2 { grid-column: 1 / -1; margin: 0; font-size: 1.35rem; border-top: 2px solid var(--negro); padding-top: .75rem; }
+.rev-pantalla > h2 small { font-weight: 400; color: var(--fg-muted); font-size: .95rem; }
+@media (max-width: 900px) { .rev-pantalla { grid-template-columns: 1fr; } }
+.rev-pantalla.ancho-grande { grid-template-columns: 1fr; }
+.marco { position: relative; width: 100%; overflow: hidden; }
+.rev-pantalla > div { min-width: 0; }
+.rev-notas { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem 1.25rem; }
+.rev-notas h3 { margin: 0 0 .5rem; font-size: 1.05rem; }
+.rev-notas ol, .rev-notas ul { margin: 0 0 1rem; padding-left: 1.4rem; }
+.rev-notas li { margin-bottom: .45rem; }
+.rev-notas .antes { background: #f7efe9; border-left: 4px solid var(--rojo); padding: .6rem .8rem; margin: 0 0 1rem; font-size: .95rem; }
+.rev-notas .antes strong { color: var(--rojo-oscuro); }
+.rev-notas .pendiente { background: var(--nota); border-left: 4px solid var(--nota-borde); padding: .6rem .8rem; font-size: .95rem; margin: 0 0 1rem; }
+.rev-notas .sinverif { font-size: .85rem; background: var(--bg-soft); padding: 0 .3rem; border-radius: 4px; white-space: nowrap; }
+
+/* ── Marco de teléfono ── */
+.telefono { width: calc(var(--w, 360px) + 20px); height: calc(var(--h, 640px) + 20px); transform-origin: top left; border: 10px solid var(--negro); border-radius: 28px; background: var(--bg); overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 10px 30px rgba(0,0,0,.15); position: relative; }
+.telefono-pantalla { container: app / inline-size; scrollbar-width: none; flex: 1; overflow-y: auto; overflow-x: hidden; position: relative; }
+.telefono-rotulo { font-size: .8rem; color: var(--fg-muted); text-align: center; margin: .4rem 0 0; }
+
+/* ── Interfaz propuesta (dentro de cada teléfono) ── */
+.app { font-size: 16px; }
+.app-cab { display: flex; align-items: center; gap: .5rem; padding: .5rem .75rem; background: var(--bg-card); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 3; }
+.app-marca { display: flex; flex-direction: column; line-height: 1.1; text-decoration: none; color: var(--fg); margin-right: auto; }
+.app-marca b { font-size: .95rem; white-space: nowrap; }
+.app-marca span { font-size: .72rem; color: var(--fg-muted); letter-spacing: .04em; text-transform: uppercase; }
+.app-nav { display: flex; gap: .15rem; }
+.app-nav a, .app-nav button { white-space: nowrap; display: inline-flex; align-items: center; gap: .3rem; min-height: 44px; padding: 0 .55rem; border-radius: var(--radius); font: inherit; font-size: .9rem; color: var(--fg); text-decoration: none; background: none; border: 0; cursor: pointer; }
+.app-nav a[aria-current="page"] { color: var(--verde); font-weight: 700; box-shadow: inset 0 -3px 0 var(--verde); border-radius: 0; }
+.contador { display: inline-block; min-width: 1.35rem; padding: 0 .3rem; border-radius: 999px; background: var(--verde); color: #fff; font-size: .75rem; font-weight: 700; text-align: center; line-height: 1.35rem; }
+.contador[hidden] { display: none; }
+.app-main { padding: 1rem .9rem 2rem; }
+.app h3 { font-size: 1.45rem; line-height: 1.25; margin: .25rem 0 .75rem; }
+.app h4 { font-size: 1.1rem; margin: 1.5rem 0 .5rem; }
+.app p { margin: 0 0 .75rem; }
+.nota { color: var(--fg-muted); font-size: .9rem; }
+.boton { display: inline-flex; justify-content: center; align-items: center; gap: .4rem; min-height: 48px; padding: .6rem 1.1rem; border-radius: var(--radius); border: 2px solid var(--verde); background: var(--verde); color: #fff; font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; }
+.boton:hover { background: var(--verde-claro); border-color: var(--verde-claro); color: #fff; }
+.boton.ancho { width: 100%; }
+.boton.borde { background: var(--bg-card); color: var(--verde); }
+.boton.borde:hover { background: #eef4ec; color: var(--verde); }
+.boton[aria-pressed="true"] { background: var(--bg-card); color: var(--verde); }
+.boton[aria-pressed="true"]::before { content: "✓"; }
+.boton-texto { background: none; border: 0; padding: .4rem .2rem; min-height: 44px; color: var(--verde); font: inherit; text-decoration: underline; cursor: pointer; }
+.campo { width: 100%; min-height: 52px; padding: .7rem .9rem; font: inherit; font-size: 1.05rem; border: 2px solid var(--fg-muted); border-radius: var(--radius); background: var(--bg-card); color: var(--fg); }
+label.etiqueta { display: block; font-weight: 700; margin-bottom: .35rem; }
+.estado { min-height: 1.5rem; font-size: .95rem; color: var(--verde); font-weight: 600; margin: .5rem 0 0; }
+.estado:empty { min-height: 0; margin: 0; }
+.cargando::before { content: ""; display: inline-block; width: .9rem; height: .9rem; margin-right: .45rem; vertical-align: -.1rem; border: 2px solid var(--verde); border-right-color: transparent; border-radius: 50%; animation: gira .8s linear infinite; }
+@keyframes gira { to { transform: rotate(360deg); } }
+
+.portada-hero { background: var(--bg-soft); border-radius: 12px; padding: 1.1rem 1rem 1rem; }
+.portada-hero h3 { font-size: 1.5rem; margin-top: 0; }
+.portada-hero form { display: grid; gap: .6rem; }
+.portada-datos { font-size: .9rem; color: var(--fg-muted); margin: .9rem 0 0; }
+.casos { list-style: none; padding: 0; margin: 0; }
+.casos li { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: .7rem .85rem; margin-bottom: .5rem; }
+.casos strong { display: block; }
+.secciones { display: flex; flex-wrap: wrap; gap: .5rem; padding: 0; list-style: none; }
+.secciones a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .85rem; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-card); text-decoration: none; color: var(--fg); font-size: .92rem; }
+
+.busqueda-compacta { display: grid; grid-template-columns: 1fr auto; gap: .5rem; }
+.busqueda-compacta .campo { min-height: 48px; font-size: 1rem; }
+.filtros { display: grid; gap: .5rem; margin-top: .5rem; background: var(--bg-soft); padding: .75rem; border-radius: var(--radius); }
+.filtros[hidden] { display: none; }
+.filtros select { min-height: 48px; font: inherit; padding: .4rem .6rem; border: 1px solid var(--fg-muted); border-radius: var(--radius); background: var(--bg-card); }
+.barra-resultados { display: flex; justify-content: space-between; align-items: center; margin: .5rem 0; font-size: .92rem; color: var(--fg-muted); }
+
+.personas { background: var(--bg-card); border: 2px solid var(--verde); border-radius: 12px; padding: .85rem .9rem .5rem; margin: .75rem 0 1rem; }
+.personas h4 { margin: 0 0 .25rem; }
+.personas ul { list-style: none; margin: 0; padding: 0; }
+.personas li a { display: flex; justify-content: space-between; gap: .5rem; min-height: 48px; align-items: center; border-top: 1px solid var(--border); text-decoration: none; color: var(--fg); }
+.personas li a b { color: var(--verde); text-decoration: underline; }
+.personas li a span { color: var(--fg-muted); font-size: .9rem; white-space: nowrap; }
+
+.grupo-titulo { font-size: 1rem; margin: 1.25rem 0 .5rem; }
+.tarjeta { position: relative; background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: .85rem .9rem; margin-bottom: .65rem; }
+.tarjeta:hover { border-color: var(--verde); }
+.tarjeta-partes { font-size: 1.05rem; line-height: 1.35; margin: 0 0 .3rem; }
+.tarjeta-partes a { color: var(--fg); text-decoration: none; font-weight: 700; }
+.tarjeta-partes a::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
+.tarjeta-partes a:focus-visible { outline: none; }
+.tarjeta:focus-within { outline: 3px solid var(--foco); outline-offset: 2px; }
+mark { background: #f2e2a8; color: inherit; padding: 0 .05em; border-radius: 2px; }
+.vs { font-size: .78em; font-weight: 600; color: var(--fg-muted); background: var(--bg-soft); border-radius: 999px; padding: .05em .45em; margin: 0 .15em; }
+.tarjeta-datos { font-size: .9rem; color: var(--fg-muted); margin: 0 0 .5rem; }
+.tarjeta-pie { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.tarjeta-pie .ultimo { font-size: .9rem; }
+.tarjeta-pie .boton { position: relative; z-index: 1; min-height: 44px; padding: .35rem .8rem; font-size: .9rem; }
+.etq { display: inline-block; font-size: .78rem; font-weight: 600; padding: .05rem .45rem; border-radius: 4px; border: 1px solid var(--border); background: var(--bg-card); white-space: nowrap; }
+.etq-sentencia { background: var(--negro); color: #fff; border-color: var(--negro); }
+.etq-prevencion { background: #f3e7c9; border-color: #a8730f; color: #6b4a08; }
+.etq-admision { border-color: var(--fg-muted); }
+.etq-acuerdo { border-color: transparent; color: var(--fg-muted); padding-left: 0; }
+.relajados summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 700; color: var(--verde); }
+
+.intencion { background: #eef4ec; border: 1px solid #b9cfb5; border-radius: 12px; padding: .85rem .9rem; margin: .9rem 0; }
+.intencion p.etq-equipo { font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; color: var(--fg-muted); margin: 0 0 .2rem; }
+.intencion h4 { margin: 0 0 .5rem; font-size: 1.02rem; }
+.intencion .opciones { display: flex; flex-wrap: wrap; gap: .4rem; }
+.intencion .opciones button { min-height: 44px; padding: .3rem .75rem; border: 1px solid var(--verde); border-radius: 999px; background: var(--bg-card); color: var(--verde); font: inherit; font-size: .92rem; cursor: pointer; }
+
+.ficha-id { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .6rem; font-size: .95rem; color: var(--fg-muted); margin: 0 0 .25rem; }
+.ficha-id b { font-size: 1.25rem; color: var(--fg); }
+.ficha-partes { font-size: 1.15rem; line-height: 1.35; margin: .2rem 0 .9rem; }
+.ultimo-mov { background: var(--bg-card); border: 2px solid var(--verde); border-radius: 12px; padding: .9rem; margin-bottom: .75rem; }
+.ultimo-mov h4 { margin: 0 0 .3rem; font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; color: var(--fg-muted); }
+.ultimo-mov .fecha { font-size: 1.15rem; font-weight: 700; margin: 0 0 .35rem; }
+.ultimo-mov .que { margin: 0 0 .75rem; }
+.estado-sentencia { font-size: .95rem; margin: 0 0 .9rem; }
+.linea { list-style: none; margin: 0; padding: 0 0 0 1.1rem; border-left: 2px solid var(--border); }
+.linea li { position: relative; padding: 0 0 1rem .4rem; }
+.linea li::before { content: ""; position: absolute; left: -1.55rem; top: .35rem; width: .8rem; height: .8rem; border-radius: 50%; background: var(--bg-card); border: 2px solid var(--fg-muted); }
+.linea li.sent::before { background: var(--negro); border-color: var(--negro); }
+.linea time { font-weight: 700; display: block; }
+.linea details { margin-top: .2rem; font-size: .9rem; }
+.linea summary { cursor: pointer; color: var(--verde); min-height: 36px; display: inline-flex; align-items: center; }
+.linea blockquote { margin: .3rem 0 0; padding: .5rem .7rem; background: var(--bg-soft); border-radius: 6px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .82rem; }
+.acciones-lista { list-style: none; margin: 0; padding: 0; }
+.acciones-lista li { border-top: 1px solid var(--border); }
+.acciones-lista a, .acciones-lista button { display: flex; flex-direction: column; justify-content: center; width: 100%; min-height: 56px; padding: .45rem 0; text-align: left; background: none; border: 0; font: inherit; color: var(--verde); font-weight: 600; text-decoration: none; cursor: pointer; }
+.acciones-lista small { font-weight: 400; color: var(--fg-muted); font-size: .85rem; }
+.datos-exp summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 700; }
+.datos-exp dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: .3rem .75rem; font-size: .95rem; }
+.datos-exp dt { color: var(--fg-muted); }
+.datos-exp dd { margin: 0; }
+
+.pdf-fondo { background: #6f6a62; color: #fff; padding: 1rem; height: 100%; min-height: 100%; }
+.pdf-fondo .pagina { background: #fff; color: #333; padding: 1rem; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .72rem; line-height: 1.45; border-radius: 2px; opacity: .55; }
+.hoja { position: absolute; left: 0; right: 0; bottom: 0; background: var(--bg-card); border-radius: 16px 16px 0 0; padding: 1rem .9rem 1.2rem; box-shadow: 0 -6px 20px rgba(0,0,0,.25); }
+.hoja h4 { margin: 0 0 .4rem; }
+.hoja .fila { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-top: .6rem; }
+
+.seguido { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: .85rem .9rem; margin-bottom: .65rem; }
+.seguido .apodo { font-weight: 700; font-size: 1.05rem; margin: 0; }
+.seguido .apodo button { font-size: .85rem; }
+.nuevo { display: inline-block; background: var(--rojo); color: #fff; font-size: .75rem; font-weight: 700; padding: .05rem .45rem; border-radius: 4px; margin-left: .3rem; vertical-align: .1em; }
+.instalar { background: var(--negro); color: #f6f2eb; border-radius: 12px; padding: .9rem; margin: 1rem 0; }
+.instalar h4 { margin: 0 0 .3rem; color: #fff; }
+.instalar .boton { background: #f6f2eb; color: var(--negro); border-color: #f6f2eb; }
+.vacio { text-align: left; background: var(--bg-card); border: 1px dashed var(--fg-muted); border-radius: 12px; padding: 1rem; }
+.privacidad { font-size: .9rem; background: var(--bg-soft); border-radius: var(--radius); padding: .7rem .8rem; }
+
+.menu-mas { position: absolute; inset: 0; background: rgba(26,26,26,.45); z-index: 5; display: flex; justify-content: flex-end; }
+.menu-mas[hidden] { display: none; }
+.menu-mas nav { background: var(--bg-card); width: 82%; height: 100%; padding: 1rem; overflow-y: auto; }
+.menu-mas h4 { margin: 0 0 .25rem; font-size: 1.05rem; }
+.menu-mas ul { list-style: none; padding: 0; margin: 0 0 1rem; }
+.menu-mas li a { display: flex; flex-direction: column; justify-content: center; min-height: 56px; border-bottom: 1px solid var(--border); text-decoration: none; color: var(--fg); font-weight: 600; }
+.menu-mas li a small { color: var(--fg-muted); font-weight: 400; font-size: .85rem; }
+
+.hero-num { display: flex; gap: .75rem; margin: .5rem 0 1rem; }
+.hero-num div { flex: 1; background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: .7rem .8rem; }
+.hero-num b { display: block; font-size: 1.6rem; line-height: 1.1; }
+.hero-num span { font-size: .85rem; color: var(--fg-muted); }
+.tabla-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-card); }
+.tabla-scroll:focus-visible { outline: 3px solid var(--foco); }
+table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+th, td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid var(--border); white-space: nowrap; }
+th { background: var(--bg-soft); font-weight: 700; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ── Gráficos (dataviz: una serie, un color, etiquetas directas, grilla recesiva) ── */
+.grafico { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: .9rem .9rem .6rem; margin: 0 0 1rem; position: relative; }
+.grafico h3, .grafico h4 { margin: 0 0 .15rem; font-size: 1.02rem; }
+.grafico .sub { font-size: .85rem; color: var(--fg-muted); margin: 0 0 .5rem; }
+.grafico svg { display: block; width: 100%; height: auto; overflow: visible; }
+.grafico .eje { font-size: 11px; fill: var(--fg-muted); }
+.grafico .etiqueta-cat { font-size: 12px; fill: var(--fg); }
+.grafico .valor { font-size: 12px; fill: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.grafico .grilla { stroke: var(--grilla); stroke-width: 1; }
+.grafico .base { stroke: var(--fg-muted); stroke-width: 1; }
+.grafico .marca { fill: var(--dato); }
+.grafico .blanco { fill: transparent; cursor: default; }
+.grafico .blanco:focus { outline: none; }
+.grafico g.punto:focus-visible .marca, .grafico g.punto:hover .marca { fill: var(--verde); }
+.grafico g.punto:focus-visible .blanco { stroke: var(--foco); stroke-width: 2; }
+.tooltip { position: absolute; pointer-events: none; background: var(--negro); color: #fff; font-size: .82rem; padding: .35rem .55rem; border-radius: 6px; white-space: nowrap; transform: translate(-50%, -110%); z-index: 4; }
+.tooltip[hidden] { display: none; }
+.grafico details { font-size: .88rem; margin-top: .3rem; }
+.grafico details summary { cursor: pointer; color: var(--verde); min-height: 40px; display: inline-flex; align-items: center; }
+.evidencia { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+@media (max-width: 800px) { .evidencia { grid-template-columns: 1fr; } }
+.rev-fuente { font-size: .85rem; color: var(--fg-muted); }
+
+.ancho-grande .telefono { border-radius: 10px; }
+.anchos { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-card); padding: 2px; margin: 0 0 .5rem; }
+.anchos legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.anchos label { position: relative; display: inline-flex; align-items: center; min-height: 36px; padding: 0 .7rem; border-radius: 999px; font-size: .85rem; cursor: pointer; color: var(--fg); }
+.anchos input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.anchos label:has(input:checked) { background: var(--negro); color: #fff; font-weight: 700; }
+.anchos label:has(input:focus-visible) { outline: 3px solid var(--foco); outline-offset: 1px; }
+.anchos .icono { margin-right: .3rem; }
+.medida { font-weight: 700; color: var(--fg); }
+
+/* ── Breakpoints del prototipo (container queries sobre el ancho del marco) ──
+   menos de 600: celular · 600 a 1023: tablet y ventanas angostas · 1024 o más: escritorio */
+.app-nav .solo-ancho { display: none; }
+@container app (min-width: 1024px) { .txt-movil { display: none; } }
+.solo-escritorio, .solo-ancho-bloque { display: none; }
+.res-layout, .ficha-layout { display: flex; flex-direction: column; }
+.res-lado { display: contents; }
+.res-layout > .barra-resultados { order: 1; } .res-lado > .filtros { order: 2; } .res-lado > .personas { order: 3; }
+.res-layout > .grupo-titulo { order: 4; } .res-layout > .lista-resultados { order: 5; } .res-layout > .relajados { order: 6; }
+.ficha-principal, .ficha-lado { display: contents; }
+.ficha-layout .ultimo-mov { order: 1; } .ficha-layout .resumen { order: 3; } .bloque-seguir { order: 2; } .ficha-layout .estado-sentencia { order: 3; }
+.bloque-paso { order: 4; } .bloque-acciones { order: 5; } .ficha-layout .datos-exp { order: 6; } .ficha-layout .intencion { order: 7; }
+.pdf-layout { height: 100%; position: relative; }
+.pdf-ficha { display: none; }
+.pdf-panel { height: 100%; position: relative; }
+.lista-casos { display: grid; gap: .65rem; } .lista-casos .seguido { margin: 0; }
+
+@container app (min-width: 600px) {
+  .app-cab { padding: .6rem 1.5rem; }
+  .app-main { max-width: 760px; margin: 0 auto; padding: 1.5rem 1.5rem 3rem; }
+  .app h3 { font-size: 1.7rem; }
+  .portada-hero { padding: 1.75rem; }
+  .portada-hero form { grid-template-columns: 1fr auto; align-items: end; }
+  .portada-hero form .etiqueta, .portada-hero form .estado { grid-column: 1 / -1; }
+  .portada-hero .boton.ancho { width: auto; min-width: 9rem; }
+  .casos { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; }
+  .casos li { margin: 0; }
+  #btn-filtrar { display: none; }
+  .filtros, .filtros[hidden] { display: grid; grid-template-columns: 1fr 1fr; }
+  .boton.ancho.seguir { width: auto; }
+  .lista-casos { grid-template-columns: 1fr 1fr; }
+  .hoja { left: 50%; transform: translateX(-50%); width: 480px; border-radius: 16px 16px 0 0; }
+}
+@container app (min-width: 1024px) {
+  .app-cab { padding: .6rem 2rem; }
+  .app-nav .solo-ancho { display: inline-flex; }
+  .app-nav .abrir-menu { display: none; }
+  .menu-mas, .menu-mas.fijo { display: none !important; }
+  .solo-ancho-bloque { display: block; }
+  .app-main { max-width: 1100px; padding: 2rem 2rem 3rem; }
+  .portada-hero { text-align: center; padding: 2.5rem 2rem; }
+  .portada-hero h3 { font-size: 2rem; }
+  .portada-hero form { max-width: 640px; margin: 0 auto; text-align: left; }
+  .solo-escritorio { display: block; }
+  .busqueda-compacta { max-width: 760px; margin-left: calc(300px + 2rem); }
+  .res-layout { display: grid; grid-template-columns: 300px 1fr; column-gap: 2rem; align-items: start; }
+  .res-lado { display: block; grid-column: 1; grid-row: 1 / span 5; }
+  .res-lado .filtros { grid-template-columns: 1fr; margin-top: 0; }
+  .res-lado .personas { margin-top: .75rem; }
+  .res-layout > .barra-resultados, .res-layout > .grupo-titulo, .res-layout > .lista-resultados, .res-layout > .relajados { grid-column: 2; }
+  .res-layout > .barra-resultados { grid-row: 1; margin-top: 0; }
+  .ficha-layout { display: grid; grid-template-columns: 1fr 340px; gap: 2rem; align-items: start; }
+  .ficha-principal, .ficha-lado { display: block; }
+  .ficha-lado { position: sticky; top: 4.5rem; background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: 1rem; }
+  .ficha-lado h4 { margin-top: 1rem; }
+  .boton.ancho.seguir { width: 100%; }
+  .pdf-layout { display: grid; grid-template-columns: 1fr 48%; }
+  .pdf-ficha { display: block; padding: 2rem; overflow: hidden; }
+  .pdf-panel { display: flex; flex-direction: column; border-left: 1px solid var(--border); }
+  .pdf-panel .pdf-fondo { flex: 1; min-height: 0; }
+  .hoja { position: static; transform: none; width: auto; border-radius: 0; box-shadow: 0 -2px 8px rgba(0,0,0,.12); }
+  .hoja .fila { max-width: 360px; }
+  .lista-casos { grid-template-columns: 1fr 1fr 1fr; }
+  .emp-resumen { display: grid; grid-template-columns: 260px 1fr; gap: 1.5rem; align-items: start; }
+  .emp-resumen .hero-num { flex-direction: column; margin-top: 0; }
+  .grafico svg { max-height: 280px; }
+}
+
+.resumen { background: var(--bg-card); border-left: 4px solid var(--verde); border-radius: 0 12px 12px 0; padding: .8rem .9rem; margin: 0 0 .9rem; }
+.resumen h4 { margin: 0 0 .35rem; font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; color: var(--fg-muted); }
+.resumen p { margin: 0 0 .5rem; line-height: 1.55; }
+.resumen a { color: var(--verde); }
+.resumen .nota { font-size: .82rem; margin: 0; }
+.reportar { margin: 1rem 0 0; padding-top: .7rem; border-top: 1px solid var(--borde, #ddd); display: flex; flex-wrap: wrap; gap: .2rem .6rem; align-items: center; }
+.reportar a { display: inline-flex; align-items: center; min-height: 44px; color: var(--rojo-oscuro, #8a2d1b); font-weight: 700; }
+.reportar .nota { font-size: .85rem; }
+.texto-legal h3 { font-size: 1.15rem; margin: 0 0 .5rem; }
+.texto-legal h4 { font-size: 1rem; margin: 1.1rem 0 .35rem; }
+.texto-legal p, .texto-legal li { line-height: 1.55; }
+.texto-legal ul, .texto-legal ol { padding-left: 1.2rem; }
+.texto-legal code { font-size: .85em; overflow-wrap: anywhere; }
+.texto-legal a:not(.boton) { color: var(--verde); overflow-wrap: anywhere; }
+.cargando-res[hidden], .res-layout[hidden] { display: none !important; }
+h2[tabindex="-1"]:focus { outline: none; }
+.cargando-res .estado-carga { font-weight: 600; color: var(--verde); margin: .75rem 0; min-height: 3rem; }
+.esq { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: .9rem; margin-bottom: .65rem; }
+.esq i { display: block; height: .8rem; border-radius: 4px; margin-bottom: .55rem; background: linear-gradient(90deg, #ece6da 25%, #f6f2eb 50%, #ece6da 75%); background-size: 200% 100%; animation: brillo 1.4s ease-in-out infinite; }
+.esq i:nth-child(1) { width: 85%; height: 1rem; } .esq i:nth-child(2) { width: 60%; } .esq i:nth-child(3) { width: 35%; margin: 0; }
+@keyframes brillo { to { background-position: -200% 0; } }
+.barra-progreso { height: 4px; background: var(--bg-soft); border-radius: 2px; overflow: hidden; margin-top: .5rem; }
+.barra-progreso span { display: block; height: 100%; width: 30%; background: var(--verde); border-radius: 2px; animation: avanza 1.6s ease-in-out infinite; }
+@keyframes avanza { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+@media (prefers-reduced-motion: reduce) { .esq i, .barra-progreso span { animation: none; } }
+</style>
+</head>
+<body>
+<a class="saltar" href="#principal">Saltar al contenido</a>
+
+<header class="rev-cab">
+  <h1>Demo del rediseño del Boletín Judicial CDMX</h1>
+  <p>18 de noviembre de 2026. Cada marco es una pantalla de la propuesta (<a href="rediseno-2026-11.md">docs/rediseno-2026-11.md</a>), y se puede tocar: buscar, filtrar, seguir, abrir el menú. A la derecha, qué cambia frente al sitio de hoy y por qué.</p>
+  <p>Los nombres, expedientes y cifras dentro de los teléfonos son inventados. Las cifras de los gráficos de arriba son reales (GA, 23 de octubre al 18 de noviembre).</p>
+</header>
+
+<main id="principal" class="rev-cuerpo">
+  <nav aria-label="Pantallas de la demo">
+    <ul class="rev-indice">
+      <li><a href="#evidencia">Por qué</a></li>
+      <li><a href="#p-portada">1. Portada</a></li>
+      <li><a href="#p-resultados">2. Resultados</a></li>
+      <li><a href="#p-persona">2b. Persona</a></li>
+      <li><a href="#p-ficha">3. Ficha</a></li>
+      <li><a href="#p-pdf">4. PDF en el celular</a></li>
+      <li><a href="#p-seguidos-vacio">5. Seguidos vacío</a></li>
+      <li><a href="#p-seguidos">6. Seguidos con expedientes</a></li>
+      <li><a href="#p-menu">7. Menú</a></li>
+      <li><a href="#p-empresa">8. Empresa</a></li>
+      <li><a href="#p-metodologia">9. Metodología</a></li>
+      <li><a href="#p-privacidad">10. Privacidad</a></li>
+      <li><a href="#criterios">Criterios</a></li>
+    </ul>
+  </nav>
+
+  <section class="rev-controles" aria-labelledby="titulo-controles">
+    <h2 id="titulo-controles" class="visualmente-oculto">Decisiones para probar en la demo</h2>
+    <fieldset>
+      <legend>Decisión 1: nombre de la sección donde quedan los expedientes</legend>
+      <label><input type="radio" name="nombre-seccion" value="casos" checked> Mis casos</label>
+      <label><input type="radio" name="nombre-seccion" value="seguidos"> Seguidos</label>
+      <label><input type="radio" name="nombre-seccion" value="sigo"> Expedientes que sigo</label>
+      <label><input type="radio" name="nombre-seccion" value="mis"> Mis expedientes (como hoy)</label>
+      <p>Cambia el menú, los botones y los títulos de todas las pantallas.</p>
+    </fieldset>
+    <fieldset style="margin-top:1rem">
+      <legend>Ancho de pantalla de todas las pantallas (tamaños reales del sitio, ver "Por qué")</legend>
+      <label><input type="radio" name="ancho" value="360" checked> 360 · celular chico</label>
+      <label><input type="radio" name="ancho" value="440"> 440 · celular grande</label>
+      <label><input type="radio" name="ancho" value="820"> 820 · tablet</label>
+      <label><input type="radio" name="ancho" value="1366"> 1366 · laptop</label>
+      <p>Cada pantalla tiene además su propio selector arriba del marco, para comparar anchos distintos a la vez. El alto es el área visible aproximada, descontando las barras del navegador. Los anchos mayores que la columna se muestran a escala, con el diseño real de ese ancho.</p>
+    </fieldset>
+  </section>
+
+  <section id="evidencia" aria-labelledby="titulo-evidencia">
+    <h2 id="titulo-evidencia">Por qué este rediseño</h2>
+    <p>Seis de cada diez personas que responden buscan un juicio propio o de alguien cercano, llegan desde ChatGPT con el celular y buscan por nombre. Entran por la portada, y lo que hacen al encontrar el expediente es abrir el PDF del boletín. Casi nadie lo guarda.</p>
+    <div class="evidencia">
+      <figure class="grafico" id="g-entradas" style="margin:0">
+        <h3 id="g-entradas-t">Dónde entra quien llega desde ChatGPT</h3>
+        <p class="sub">Sesiones por página de entrada. Las ocho más frecuentes.</p>
+        <div class="lienzo"></div>
+        <figcaption class="rev-fuente">Fuente: GA4, propiedad 560451546, landingPagePlusQueryString por sessionSource, consultado con el service account el 18/11/2026. 192 de las 302 entradas por la portada fueron desde el celular.</figcaption>
+      </figure>
+      <figure class="grafico" id="g-recorrido" style="margin:0">
+        <h3 id="g-recorrido-t">Qué hace la gente después de buscar</h3>
+        <p class="sub">Personas en todo el período, en orden del recorrido.</p>
+        <div class="lienzo"></div>
+        <figcaption class="rev-fuente">Fuente: docs/perfil-usuario-2026-11.md (eventos search, ver_pdf y guardar_expediente). Las personas de cada paso no son exactamente un subconjunto de las del anterior.</figcaption>
+      </figure>
+    </div>
+    <div class="evidencia" style="margin-top:1rem">
+      <figure class="grafico" id="g-anchos" style="margin:0">
+        <h3 id="g-anchos-t">Ancho de pantalla de los celulares</h3>
+        <p class="sub">Sesiones desde un celular, por ancho en px. 494 de 507.</p>
+        <div class="lienzo"></div>
+        <figcaption class="rev-fuente">Fuente: GA4, screenResolution con deviceCategory mobile, 23/10 al 18/11/2026. El tamaño más frecuente es 440 × 956 (65 sesiones, 44 desde ChatGPT). Quedan afuera 13 sesiones de 768 px o más (celulares en horizontal o plegables).</figcaption>
+      </figure>
+      <div class="rev-notas" style="margin:0">
+        <h3>Breakpoints propuestos</h3>
+        <div class="tabla-scroll" tabindex="0" role="region" aria-labelledby="t-bp">
+        <table>
+          <caption id="t-bp" class="visualmente-oculto">Breakpoints, a quién cubren y cuántas sesiones tienen</caption>
+          <thead><tr><th scope="col">Ancho</th><th scope="col">Quién</th><th scope="col" class="num">Sesiones</th><th scope="col">Vista previa</th></tr></thead>
+          <tbody>
+            <tr><td>menos de 600</td><td>Celulares</td><td class="num">494</td><td>360 y 440</td></tr>
+            <tr><td>600 a 1023</td><td>Tablets, ventanas angostas</td><td class="num">35</td><td>820</td></tr>
+            <tr><td>1024 o más</td><td>Laptops y escritorio</td><td class="num">571</td><td>1366</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <ul style="margin-top:.8rem">
+          <li><b>360</b> es el piso: 86 sesiones entre 360 y 374 px, y 16 por debajo de 360.</li>
+          <li><b>440</b> es el celular grande más común (iPhone de pantalla grande, por la resolución). De 430 a 767 px hay 121 sesiones, la franja más grande, y al menos 110 son de 430 a 440.</li>
+          <li><b>820</b> cubre el iPad vertical, que GA cuenta como escritorio (820 × 1180 y 1024 × 1366). Es poco tráfico: un breakpoint intermedio y no un diseño propio.</li>
+          <li><b>1366</b> representa a las laptops. En escritorio domina 1920 × 1080 (164 sesiones), pero GA mide la pantalla y no la ventana. Desde 1100 px el contenido tiene ancho máximo, así que 1366 y 1920 se ven iguales con más margen.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 1. Portada -->
+  <section class="rev-pantalla" id="p-portada" aria-labelledby="t-portada">
+    <h2 id="t-portada">1. Portada <small>la puerta de entrada de ChatGPT</small></h2>
+    <div>
+      <div class="telefono">
+        <div class="telefono-pantalla app" data-pantalla="portada">
+          <header class="app-cab">
+            <a class="app-marca" href="#p-portada"><span>Bandatos · CDMX</span><b>Boletín Judicial</b></a>
+            <nav class="app-nav" aria-label="Principal (portada)">
+              <a href="#p-resultados">Buscar</a>
+              <a href="#p-seguidos"><span data-nombre="corto">Seguidos</span> <span class="contador" data-contador hidden>0</span></a>
+              <button type="button" class="abrir-menu" aria-expanded="false">Más</button>
+            </nav>
+          </header>
+          <div class="app-main">
+            <div class="portada-hero">
+              <h3>Encuentra un juicio con el nombre de cualquiera de las partes</h3>
+              <form class="form-buscar" action="#p-resultados" role="search">
+                <label class="etiqueta" for="q-portada">Nombre y apellidos</label>
+                <input class="campo" id="q-portada" type="search" name="q" value="maria ejemplo ruiz" autocomplete="off" enterkeyhint="search">
+                <button class="boton ancho" type="submit">Buscar</button>
+                <p class="estado" role="status" aria-live="polite"></p>
+              </form>
+              <p class="nota" style="margin:.6rem 0 0">¿Tienes el número? Escríbelo igual, por ejemplo 184/2025.</p>
+              <p class="portada-datos">Todos los boletines desde octubre de 2016 hasta el <b>18 de noviembre de 2026</b>, con liga a cada publicación oficial.</p>
+            </div>
+            <h4>Para qué sirve</h4>
+            <ul class="casos">
+              <li><strong>Te demandaron y todavía no te notificaron.</strong> Busca tu nombre: los acuerdos de cada juicio se publican en el boletín.</li>
+              <li><strong>Un familiar tiene un juicio y no tienes los papeles.</strong> Con su nombre encuentras el juzgado y el número de expediente.</li>
+              <li><strong>Hay una obra o un conflicto en tu colonia.</strong> Busca a la empresa y mira qué juicios tiene.</li>
+            </ul>
+            <section class="solo-escritorio" aria-labelledby="t-emp-portada">
+              <h4 id="t-emp-portada">Empresas con más juicios <span class="etq" style="vertical-align:.2em">Decisión 2: solo en escritorio</span></h4>
+              <div class="tabla-scroll" tabindex="0" role="region" aria-labelledby="t-emp-portada">
+                <table>
+                  <thead><tr><th scope="col">Empresa</th><th scope="col" class="num">Expedientes</th><th scope="col">Período</th></tr></thead>
+                  <tbody>
+                    <tr><td><a href="#p-empresa">Banco Ficticio, S.A.</a></td><td class="num">1,240</td><td>oct. 2016 a nov. 2026</td></tr>
+                    <tr><td><a href="#p-empresa">Inmobiliaria Supuesta, S.A. de C.V.</a></td><td class="num">812</td><td>oct. 2016 a nov. 2026</td></tr>
+                    <tr><td><a href="#p-empresa">Financiera Imaginaria, S.A.P.I.</a></td><td class="num">655</td><td>ene. 2017 a oct. 2026</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+            <h4>También puedes consultar</h4>
+            <ul class="secciones">
+              <li><a href="#p-empresa">Empresas</a></li>
+              <li><a href="#p-menu">Tipos de juicio</a></li>
+              <li><a href="#p-menu">Juzgados y salas</a></li>
+              <li><a href="#p-menu">Lo publicado cada día</a></li>
+            </ul>
+          </div>
+          <div class="menu-mas" hidden></div>
+        </div>
+      </div>
+      <p class="telefono-rotulo">sin scroll horizontal</p>
+    </div>
+    <div class="rev-notas">
+      <p class="antes"><strong>Hoy:</strong> la tabla de empresas mide 511 px en una pantalla de 390, el navegador aleja la página y la caja de búsqueda queda cortada. El menú ocupa dos filas con siete secciones.</p>
+      <h3>Qué cambia</h3>
+      <ol>
+        <li>Pregunta, caja y botón en la primera pantalla. La caja a ancho completo con etiqueta visible ("Nombre y apellidos"), no solo placeholder.</li>
+        <li>Al buscar, aviso de espera en una región <code>role="status"</code>: "Buscando en 10 años de boletines". Probalo con el botón.</li>
+        <li>Encabezado con tres accesos: Buscar, <span data-nombre="largo">Seguidos</span> (con contador) y Más.</li>
+        <li>Fecha de los datos visible arriba, no solo en el pie.</li>
+        <li>Sin tablas ni cifras de empresas y personas. Las secciones de consulta quedan como enlaces al final.</li>
+      </ol>
+      <p class="pendiente"><strong>Decisión 2:</strong> si las tablas de la portada se quedan en escritorio. En el celular no están en ningún caso.</p>
+    </div>
+  </section>
+
+  <!-- 2. Resultados -->
+  <section class="rev-pantalla" id="p-resultados" aria-labelledby="t-resultados">
+    <h2 id="t-resultados">2. Resultados <small>reconocer el juicio propio</small></h2>
+    <div>
+      <div class="telefono">
+        <div class="telefono-pantalla app" data-pantalla="resultados">
+          <header class="app-cab">
+            <a class="app-marca" href="#p-portada"><span>Bandatos · CDMX</span><b>Boletín Judicial</b></a>
+            <nav class="app-nav" aria-label="Principal (resultados)">
+              <a href="#p-resultados" aria-current="page">Buscar</a>
+              <a href="#p-seguidos"><span data-nombre="corto">Seguidos</span> <span class="contador" data-contador hidden>0</span></a>
+              <button type="button" class="abrir-menu" aria-expanded="false">Más</button>
+            </nav>
+          </header>
+          <div class="app-main">
+            <h3 class="visualmente-oculto">Resultados de la búsqueda</h3>
+            <p class="visualmente-oculto" role="status" aria-live="polite" id="estado-res"></p>
+            <form role="search" action="#p-resultados" class="form-local">
+              <label class="visualmente-oculto" for="q-res">Nombre y apellidos o número de expediente</label>
+              <div class="busqueda-compacta">
+                <input class="campo" id="q-res" type="search" value="maria ejemplo ruiz" enterkeyhint="search">
+                <button class="boton" type="submit">Buscar</button>
+              </div>
+            </form>
+            <div class="cargando-res" hidden>
+              <div class="barra-progreso" aria-hidden="true"><span></span></div>
+              <p class="estado-carga"></p>
+              <div class="esq" aria-hidden="true"><i></i><i></i><i></i></div>
+              <div class="esq" aria-hidden="true"><i></i><i></i><i></i></div>
+              <div class="esq" aria-hidden="true"><i></i><i></i><i></i></div>
+              <button type="button" class="boton-texto cancelar-busqueda">Cancelar la búsqueda</button>
+            </div>
+            <div class="res-layout">
+            <div class="barra-resultados">
+              <span>5 expedientes con el nombre completo</span>
+              <button type="button" class="boton-texto" aria-expanded="false" aria-controls="filtros-res" id="btn-filtrar">Filtrar</button>
+            </div>
+            <div class="res-lado">
+            <div class="filtros" id="filtros-res" hidden>
+              <label class="visualmente-oculto" for="f-tipo">Tipo de juicio</label>
+              <select id="f-tipo"><option>Todos los tipos de juicio</option><option>Hipotecario</option><option>Arrendamiento</option><option>Familiar</option></select>
+              <label class="visualmente-oculto" for="f-anio">Año del expediente</label>
+              <select id="f-anio"><option>Todos los años</option><option>2026</option><option>2025</option><option>2024</option></select>
+            </div>
+
+            <section class="personas" aria-labelledby="t-personas">
+              <h4 id="t-personas">¿Buscas a alguna de estas personas?</h4>
+              <p class="nota" style="margin:0 0 .3rem">Cada una reúne todos sus juicios.</p>
+              <ul>
+                <li><a href="#p-persona"><b><mark>María</mark> del Carmen <mark>Ejemplo Ruiz</mark></b><span>3 juicios</span></a></li>
+                <li><a href="#p-ficha"><b><mark>María</mark> Luisa <mark>Ejemplo Ruiz</mark></b><span>2 juicios</span></a></li>
+                <li><a href="#p-ficha"><b><mark>María Ejemplo Ruiz</mark></b><span>1 juicio</span></a></li>
+              </ul>
+            </section>
+            </div>
+
+            <h4 class="grupo-titulo">Coinciden con el nombre completo</h4>
+            <div class="lista-resultados"></div>
+
+            <details class="relajados">
+              <summary>12 más tienen esas palabras en distintas partes</summary>
+              <p class="nota">Por ejemplo, "María" en una parte y "Ruiz" en otra. Suelen ser de otras personas.</p>
+            </details>
+            </div>
+          </div>
+          <div class="menu-mas" hidden></div>
+        </div>
+      </div>
+      <p class="telefono-rotulo">El primer expediente aparece en la primera pantalla</p>
+    </div>
+    <div class="rev-notas">
+      <p class="antes"><strong>Hoy:</strong> el primer resultado arranca a 1.299 px (una pantalla y media). Antes hay tres filtros apilados y la pregunta de intención (384 px). Los resultados van por fecha, y en «hernandez lopez maria» el primero junta las palabras de dos personas distintas. 50 por página, 19.844 px de alto.</p>
+      <h3>Qué cambia</h3>
+      <ol>
+        <li>Las personas que coinciden van primero, como pregunta ("¿Buscas a alguna de estas personas?"), con juicios y no avisos.</li>
+        <li>Orden por coincidencia: primero el nombre completo en una misma parte. Lo demás, plegado y explicado.</li>
+        <li>Filtros detrás de "Filtrar" (<code>aria-expanded</code>).</li>
+        <li>Tarjeta para reconocer: partes arriba con lo buscado resaltado, después juzgado, tipo y número, y el último movimiento con su etiqueta. Toda la tarjeta lleva a la ficha.</li>
+        <li>Botón <span data-nombre="boton">Seguir</span> en cada tarjeta, con <code>aria-pressed</code>. Probalo: el contador del encabezado cambia.</li>
+        <li>La pregunta de intención después del tercer resultado.</li>
+        <li>20 resultados por página.</li>
+        <li><b>Precarga.</b> Al buscar aparece de inmediato la página con tarjetas vacías y una barra de avance, y el mensaje cambia con el tiempo: "Buscando…", a los 2 s "Los nombres comunes tardan más", a los 6 s "Ya casi". Se puede cancelar. Los mensajes van a una región <code>role="status"</code> y la animación se apaga con movimiento reducido. Probalo con Buscar, acá o en la portada.</li>
+      </ol>
+      <h3>Cómo se haría en el sitio</h3>
+      <ul>
+        <li>El server manda el encabezado, la caja y el esqueleto antes de terminar la consulta (respuesta en partes, con <code>res.write</code> y <code>flush</code>), y los resultados al final. Sin JavaScript también funciona.</li>
+        <li>En la portada, al enviar, el botón pasa a "Buscando…" para que no se toque dos veces.</li>
+        <li>Con los resultados en pantalla, precargar la ficha del primero con <code>&lt;link rel="prefetch"&gt;</code>, que es la que más se abre <span class="sinverif">[hipotesis]</span>, se mide con el evento abrir_expediente por posición.</li>
+      </ul>
+      <p>La lentitud (5 a 21 s en búsquedas por nombre sin caché) no se arregla con diseño. Queda como trabajo aparte en el documento.</p>
+    </div>
+  </section>
+
+  <!-- 2b. Persona -->
+  <section class="rev-pantalla" id="p-persona" aria-labelledby="t-persona">
+    <h2 id="t-persona">2b. Perfil de persona <small>sus juicios, contados en pocas líneas</small></h2>
+    <div>
+      <div class="telefono">
+        <div class="telefono-pantalla app">
+          <header class="app-cab">
+            <a class="app-marca" href="#p-portada"><span>Bandatos · CDMX</span><b>Boletín Judicial</b></a>
+            <nav class="app-nav" aria-label="Principal (persona)">
+              <a href="#p-resultados">Buscar</a>
+              <a href="#p-seguidos"><span data-nombre="corto">Seguidos</span> <span class="contador" data-contador hidden>0</span></a>
+              <button type="button" class="abrir-menu" aria-expanded="false">Más</button>
+            </nav>
+          </header>
+          <div class="app-main">
+            <p style="margin:0 0 .5rem"><a href="#p-resultados">← Resultados</a></p>
+            <p style="margin:0 0 .25rem" class="nota">Persona</p>
+            <h3>María del Carmen Ejemplo Ruiz</h3>
+            <section class="resumen" aria-labelledby="t-resumen-per">
+              <h4 id="t-resumen-per">En resumen</h4>
+              <p>Este nombre aparece en 3 juicios, con avisos entre 2019 y 2026. En 2 aparece como parte demandada y en 1 como quien demanda.</p>
+              <p>Los más recientes: en <a href="#p-ficha">un juicio especial hipotecario</a> en el Juzgado Octavo de lo Civil es la parte demandada y quien demanda es Banco Ficticio, sin sentencia publicada y con movimiento el 3 de noviembre de 2026. En un juicio ejecutivo mercantil en el Juzgado Décimo de lo Civil es la parte demandada y quien demanda es Financiera Imaginaria, con sentencia en agosto de 2023. En un juicio familiar en el Juzgado Primero de lo Familiar demanda a otra persona, sin movimiento desde junio de 2021.</p>
+              <p class="nota"><b>Puede haber más de una persona con este nombre: este resumen podría estar mezclando casos de personas distintas.</b> Revisa el juzgado y las fechas de cada uno. Escrito por un programa con reglas fijas, sin IA. <a href="#p-metodologia">Cómo se hace</a>.</p>
+            </section>
+            <h4>Sus juicios</h4>
+            <div class="lista-persona"></div>
+            <p class="reportar"><a href="#priv-derechos">Reportar este perfil</a> <span class="nota">Si es tu nombre, si mezcla personas o si un dato está mal.</span></p>
+          </div>
+          <div class="menu-mas" hidden></div>
+        </div>
+      </div>
+      <p class="telefono-rotulo">Página con noindex, como hoy</p>
+    </div>
+    <div class="rev-notas">
+      <p class="antes"><strong>Hoy:</strong> la ficha de persona es una lista de expedientes con un resumen por año y tipo de juicio. Hay que leerla entera para entender qué le pasa a esa persona.</p>
+      <h3>Qué cambia</h3>
+      <ol>
+        <li>Un párrafo arriba que cuenta los juicios en lenguaje simple: cuántos, de qué lado está, contra quién, cuáles terminaron y cuál se movió hace poco.</li>
+        <li>Aviso de que podría estar mezclando personas, dentro del mismo resumen: al principio si hay más de 10 juicios, al final si hay menos. Con más de 50 no se arma resumen.</li>
+        <li>Lenguaje neutro: "aparece como parte demandada", "demanda a", "quien demanda es". Nunca "la demandó" o "lo demandó", porque el género no se deduce del nombre.</li>
+        <li>La otra parte se nombra solo si es una empresa. Si es una persona física, "otra persona".</li>
+        <li>Debajo, las mismas tarjetas de los resultados.</li>
+      </ol>
+      <h3>Cómo se generan los resúmenes</h3>
+      <ul>
+        <li><b>Con plantillas, no con un modelo de lenguaje.</b> Cada frase sale de un dato de la base (tipo de actuación, fechas, tipo de juicio, partes), así que no puede inventar nada, y no se mandan nombres a un servicio externo.</li>
+        <li>Hitos que entran: primer aviso o admisión, prevención, negación, audiencias (la primera y cuántas hubo), sentencia interlocutoria, sentencia definitiva, paso a sala, más de 12 meses sin movimiento y último movimiento. Como máximo cuatro por expediente y tres expedientes por persona, priorizando sentencias y lo más reciente.</li>
+        <li>"Sin sentencia publicada", nunca "sigue abierto": el boletín no informa si un juicio terminó por convenio o desistimiento.</li>
+        <li>Duraciones de más de 13 meses en años: "un año y medio", "casi 3 años", "más de 2 años".</li>
+        <li>Lo que anotó el juzgado («Concluido por Pago», «Formar Cuad. de Amparo») entra como hito, citado entre comillas y sin interpretar.</li>
+        <li>Probado con 30 casos reales (10 por tipo de página). Muestra y análisis en <code>private-docs/resumenes-muestra-2026-11*.md</code>, fuera del repo porque tienen nombres reales.</li>
+        <li>Se arman al vuelo con lo que la página ya consulta, sin columnas nuevas en la base.</li>
+      </ul>
+      <p class="pendiente"><strong>Decisión 6:</strong> el resumen de persona queda con el aviso de que podría mezclar personas y sin nombrar a otras personas físicas. Falta confirmar si se publica: aun así junta en un párrafo la historia judicial de alguien. Las páginas de persona siguen con <code>noindex</code>.</p>
+    </div>
+  </section>
+
+  <!-- 3. Ficha -->
+  <section class="rev-pantalla" id="p-ficha" aria-labelledby="t-ficha">
+    <h2 id="t-ficha">3. Ficha del expediente <small>qué pasó y seguirlo</small></h2>
+    <div>
+      <div class="telefono">
+        <div class="telefono-pantalla app" data-pantalla="ficha">
+          <header class="app-cab">
+            <a class="app-marca" href="#p-portada"><span>Bandatos · CDMX</span><b>Boletín Judicial</b></a>
+            <nav class="app-nav" aria-label="Principal (ficha)">
+              <a href="#p-resultados">Buscar</a>
+              <a href="#p-seguidos"><span data-nombre="corto">Seguidos</span> <span class="contador" data-contador hidden>0</span></a>
+              <button type="button" class="abrir-menu" aria-expanded="false">Más</button>
+            </nav>
+          </header>
+          <div class="app-main">
+            <p style="margin:0 0 .5rem"><a href="#p-resultados">← Resultados</a></p>
+            <p class="ficha-id"><span>Exp.</span> <b>184/2025</b> <span>· Juzgado Octavo de lo Civil</span>
+              <button type="button" class="boton-texto copiar" data-copiar="Juzgado Octavo de lo Civil, expediente 184/2025">Copiar</button></p>
+            <h3 class="ficha-partes">Banco Ficticio, S.A. <span class="vs" aria-label="contra">vs.</span> María del Carmen Ejemplo Ruiz</h3>
+            <p class="estado" role="status" aria-live="polite" data-estado-copiar></p>
+
+            <div class="ficha-layout">
+              <div class="ficha-principal">
+
+            <section class="ultimo-mov" aria-labelledby="t-ultimo">
+              <h4 id="t-ultimo">Último movimiento</h4>
+              <p class="fecha">Lunes 3 de noviembre de 2026</p>
+              <p class="que"><span class="etq etq-prevencion">Prevención</span> El juzgado pidió aclarar, corregir o completar algo, por lo general en un plazo corto.</p>
+              <a class="boton borde ancho" href="#p-pdf">Ver en el boletín oficial (PDF, p. 214)</a>
+            </section>
+            <section class="resumen" aria-labelledby="t-resumen-exp">
+              <h4 id="t-resumen-exp">Lo que pasó, en resumen</h4>
+              <p>Banco Ficticio demandó a María del Carmen Ejemplo Ruiz en un juicio especial hipotecario, en el Juzgado Octavo de lo Civil. El juzgado <a href="#av-20250310">admitió la demanda el 10 de marzo de 2025</a> y <a href="#av-20260415">hubo una audiencia el 15 de abril de 2026</a>. El último movimiento fue una <a href="#av-20261103">prevención, el 3 de noviembre de 2026</a>: el juzgado pidió aclarar o completar algo.</p>
+              <p>No hay sentencia publicada. En un año y medio el boletín publicó 4 avisos de este expediente.</p>
+              <p class="nota">Escrito por un programa con reglas fijas, sin IA. <a href="#p-metodologia">Cómo se hace</a>. No dice qué contienen los acuerdos.</p>
+            </section>
+            <div class="bloque-paso">
+            <h4>Qué pasó</h4>
+            <ol class="linea">
+              <li id="av-20261103"><time datetime="2026-11-03">3 nov. 2026</time> <span class="etq etq-prevencion">Prevención</span>
+                <details><summary>Ver cómo salió en el boletín</summary><blockquote>BANCO FICTICIO SA VS EJEMPLO RUIZ MARIA DEL CARMEN. ESP. HIP. EXP. 184/2025. PREVENCIÓN.</blockquote></details></li>
+              <li id="av-20260922"><time datetime="2026-09-22">22 sep. 2026</time> <span class="etq etq-acuerdo">2 acuerdos</span>
+                <details><summary>Ver cómo salió en el boletín</summary><blockquote>BANCO FICTICIO SA VS EJEMPLO RUIZ MARIA DEL CARMEN. ESP. HIP. EXP. 184/2025, 2 ACDOS.</blockquote></details></li>
+              <li id="av-20260415"><time datetime="2026-04-15">15 abr. 2026</time> <span class="etq">Audiencia</span></li>
+              <li id="av-20250310"><time datetime="2025-03-10">10 mar. 2025</time> <span class="etq etq-admision">Admisión</span> <span class="nota">El juzgado admitió la demanda.</span></li>
+            </ol>
+            <p class="nota">El boletín publica que hubo movimiento, no lo que dice cada acuerdo.</p>
+            </div>
+            <section class="intencion" aria-labelledby="t-int-ficha">
+              <p class="etq-equipo">Pregunta del equipo de Bandatos</p>
+              <h4 id="t-int-ficha">¿Para qué consultas este expediente?</h4>
+              <div class="opciones">
+                <button type="button">Es mi juicio</button><button type="button">De alguien que conozco</button><button type="button">Trabajo</button><button type="button">Otra cosa</button>
+              </div>
+            </section>
+              </div>
+              <div class="ficha-lado">
+            <div class="bloque-seguir">
+            <button type="button" class="boton ancho seguir" aria-pressed="false" data-exp="184/2025"><span data-nombre="boton-largo">Seguir este expediente</span></button>
+            <p class="nota" style="margin-top:.4rem">Queda en este navegador, sin cuenta. Te marcamos lo nuevo cuando vuelvas.</p>
+            </div>
+            <div class="bloque-acciones">
+            <h4>Qué puedes hacer ahora</h4>
+            <ul class="acciones-lista">
+              <li><a href="#p-ficha">Leer los acuerdos en Mi Tribunal ↗<small>Si eres parte, ahí está el expediente completo (sitio del Poder Judicial)</small></a></li>
+              <li><a href="#p-ficha">Buscar orientación gratuita ↗<small>A quién derivar en juicios hipotecarios: pendiente (decisión 3)</small></a></li>
+              <li><button type="button" class="copiar" data-copiar="Juzgado Octavo de lo Civil, expediente 184/2025, Banco Ficticio, S.A. vs. María del Carmen Ejemplo Ruiz">Copiar los datos del expediente<small>Para mandarlos por WhatsApp o anotarlos</small></button></li>
+            </ul>
+            </div>
+            <details class="datos-exp">
+              <summary>Datos del expediente</summary>
+              <dl>
+                <dt>Tipo de juicio</dt><dd>Especial hipotecario</dd>
+                <dt>Juzgado</dt><dd>Octavo de lo Civil</dd>
+                <dt>Secretaría</dt><dd>B</dd>
+                <dt>Avisos</dt><dd>4, del 10 mar. 2025 al 3 nov. 2026</dd>
+              </dl>
+              <p style="margin-top:.5rem"><a href="#p-menu">Cómo trabaja este juzgado</a></p>
+            </details>
+              </div>
+            </div>
+          </div>
+          <div class="menu-mas" hidden></div>
+        </div>
+      </div>
+      <p class="telefono-rotulo">El PDF y Seguir entran en la primera pantalla</p>
+    </div>
+    <div class="rev-notas">
+      <p class="antes"><strong>Hoy:</strong> las partes van como título de cinco líneas, la caja del expediente mide 740 px (la mitad es el párrafo del SIVEP), hay seis acciones con el mismo peso y el primer enlace al PDF está a 1.819 px.</p>
+      <h3>Qué cambia</h3>
+      <ol>
+        <li>Número y juzgado en una línea, con Copiar. Es lo que se anota o se manda.</li>
+        <li>Partes como subtítulo, no como título gigante.</li>
+        <li>"Último movimiento" con el PDF como acción y la etiqueta explicada en palabras.</li>
+        <li>Un solo botón principal: <span data-nombre="boton-largo">Seguir este expediente</span>.</li>
+        <li>La sentencia como estado, dentro del resumen. La explicación del SIVEP, plegada (cuando haya sentencia).</li>
+        <li>Línea de tiempo con el texto tal como salió en cada aviso, para verificar sin abrir un PDF de 300 páginas.</li>
+        <li>"Qué puedes hacer ahora" después de entender qué pasó. Todo Derecho Vecino solo se destaca en tipos de juicio vecinales. Este es hipotecario, por eso no aparece.</li>
+        <li>Sin la maqueta de correo. La pregunta del equipo, al final.</li>
+        <li><b>Resumen narrativo</b> después del último movimiento (en el celular, después de Guardar, para que el PDF y Guardar sigan en la primera pantalla), solo con los hitos: inicio, audiencias, prevenciones, negaciones, sentencias, apelación y períodos largos sin movimiento. Los acuerdos de trámite ("2 acuerdos") no entran. Cada fecha lleva a su aviso en la línea de tiempo, así cada frase se puede verificar.</li>
+      </ol>
+      <p class="pendiente"><strong>Decisiones 3 y 4:</strong> a quién derivar fuera de lo vecinal, y si la maqueta de alertas por correo sale de la ficha pública.</p>
+    </div>
+  </section>
+
+  <!-- 4. PDF -->
+  <section class="rev-pantalla" id="p-pdf" aria-labelledby="t-pdf">
+    <h2 id="t-pdf">4. Al abrir el PDF <small>el momento de mayor intención</small></h2>
+    <div>
+      <div class="telefono">
+        <div class="telefono-pantalla app" data-pantalla="pdf">
+          <div class="pdf-layout">
+          <div class="pdf-ficha" aria-hidden="true">
+            <p class="ficha-id"><span>Exp.</span> <b>184/2025</b> <span>· Juzgado Octavo de lo Civil</span></p>
+            <h3 class="ficha-partes">Banco Ficticio, S.A. <span class="vs">vs.</span> María del Carmen Ejemplo Ruiz</h3>
+            <p class="nota">La ficha queda a la izquierda. En escritorio el PDF se sigue abriendo en el panel lateral, como hoy, con la barra para guardar debajo.</p>
+            <ol class="linea"><li class="comparando" style="background:#f1e4cf"><time>3 nov. 2026</time> <span class="etq etq-prevencion">Prevención</span></li><li><time>22 sep. 2026</time> <span class="etq etq-acuerdo">2 acuerdos</span></li></ol>
+          </div>
+          <div class="pdf-panel">
+          <div class="pdf-fondo" aria-hidden="true">
+            <p style="margin:0 0 .5rem;font-size:.85rem">PDF oficial del Boletín Judicial · 3 nov. 2026 · página 214 (ilustración)</p>
+            <div class="pagina">JUZGADO OCTAVO DE LO CIVIL<br>SECRETARÍA "B"<br>...<br>BANCO FICTICIO SA VS EJEMPLO RUIZ MARIA DEL CARMEN. ESP. HIP. EXP. 184/2025. PREVENCIÓN.<br>...</div>
+          </div>
+          <section class="hoja" role="dialog" aria-labelledby="t-hoja" aria-modal="false">
+            <h3 id="t-hoja" style="font-size:1.1rem;margin:0 0 .3rem">Abriste el boletín del 3 nov. 2026, página 214</h3>
+            <p class="nota" style="margin:0 0 .3rem"><span class="txt-movil">Se abrió en otra pestaña. </span>Así salió el aviso:</p>
+            <p style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85rem;background:var(--bg-soft);padding:.5rem;border-radius:6px">BANCO FICTICIO SA VS EJEMPLO RUIZ MARIA DEL CARMEN. ESP. HIP. EXP. 184/2025. PREVENCIÓN.</p>
+            <p style="margin:.6rem 0 0;font-weight:700">¿Quieres enterarte cuando salga algo nuevo?</p>
+            <div class="fila">
+              <button type="button" class="boton seguir" aria-pressed="false" data-exp="184/2025"><span data-nombre="boton">Seguir</span></button>
+              <a class="boton borde" href="#p-ficha">Ahora no</a>
+            </div>
+          </section>
+          </div>
+          </div>
+        </div>
+      </div>
+      <p class="telefono-rotulo">Celular y tablet: hoja al volver del PDF. Escritorio: barra dentro del panel lateral</p>
+    </div>
+    <div class="rev-notas">
+      <p class="antes"><strong>Hoy:</strong> debajo de 900 px el PDF se abre en un iframe a pantalla completa. Abrir el PDF: 328 veces. Guardar: 12.</p>
+      <h3>Qué cambia</h3>
+      <ol>
+        <li>En el celular el PDF va a una pestaña nueva en la página del aviso, no a un iframe.</li>
+        <li>Al volver, una hoja con el texto del aviso y el botón <span data-nombre="boton">Seguir</span>. Es el lugar que la fase 3 del plan de medición ya señalaba.</li>
+        <li>"Ahora no" la cierra y no vuelve a aparecer para ese expediente.</li>
+      </ol>
+      <p>Que Chrome en Android no muestre PDFs dentro de un iframe está <span class="sinverif">[sin verificar]</span>. Se prueba abriendo un aviso en un teléfono real antes de cambiarlo.</p>
+    </div>
+  </section>
+
+  <!-- 5. Seguidos vacío -->
+  <section class="rev-pantalla" id="p-seguidos-vacio" aria-labelledby="t-sv">
+    <h2 id="t-sv">5. <span data-nombre="largo">Seguidos</span> sin expedientes <small>explicar sin pedir cuenta</small></h2>
+    <div>
+      <div class="telefono">
+        <div class="telefono-pantalla app">
+          <header class="app-cab">
+            <a class="app-marca" href="#p-portada"><span>Bandatos · CDMX</span><b>Boletín Judicial</b></a>
+            <nav class="app-nav" aria-label="Principal (vacío)">
+              <a href="#p-resultados">Buscar</a>
+              <a href="#p-seguidos-vacio" aria-current="page"><span data-nombre="corto">Seguidos</span></a>
+              <button type="button" class="abrir-menu" aria-expanded="false">Más</button>
+            </nav>
+          </header>
+          <div class="app-main">
+            <h3 data-nombre="largo">Seguidos</h3>
+            <div class="vacio">
+              <p><b>Todavía no sigues ningún expediente.</b></p>
+              <p>Cuando encuentres el tuyo, toca <b data-nombre="boton">Seguir</b>. Aquí lo vas a ver con su último movimiento, y te marcamos lo nuevo cada vez que vuelvas.</p>
+              <a class="boton ancho" href="#p-portada">Buscar un expediente</a>
+            </div>
+            <p class="privacidad" style="margin-top:1rem"><b>Sin cuenta y sin correo.</b> La lista se guarda solo en este navegador. No guardamos tu lista en el servidor. Si borras los datos del navegador o cambias de dispositivo, se pierde.</p>
+          </div>
+          <div class="menu-mas" hidden></div>
+        </div>
+      </div>
+    </div>
+    <div class="rev-notas">
+      <p class="antes"><strong>Hoy:</strong> la página vacía muestra "Cargando…" y después nada que explique cómo llenarla. 7 personas guardaron algo en casi un mes.</p>
+      <h3>Qué cambia</h3>
+      <ol>
+        <li>Dice qué es, cómo se llena y lleva a buscar.</li>
+        <li>La privacidad en lenguaje simple, como ventaja ("sin cuenta y sin correo").</li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- 6. Seguidos con datos -->
+  <section class="rev-pantalla" id="p-seguidos" aria-labelledby="t-sd">
+    <h2 id="t-sd">6. <span data-nombre="largo">Seguidos</span> con expedientes <small>volver sin cuenta</small></h2>
+    <div>
+      <div class="telefono">
+        <div class="telefono-pantalla app">
+          <header class="app-cab">
+            <a class="app-marca" href="#p-portada"><span>Bandatos · CDMX</span><b>Boletín Judicial</b></a>
+            <nav class="app-nav" aria-label="Principal (seguidos)">
+              <a href="#p-resultados">Buscar</a>
+              <a href="#p-seguidos" aria-current="page"><span data-nombre="corto">Seguidos</span> <span class="contador">2</span></a>
+              <button type="button" class="abrir-menu" aria-expanded="false">Más</button>
+            </nav>
+          </header>
+          <div class="app-main">
+            <h3 data-nombre="largo">Seguidos</h3>
+            <p class="nota">Del que se movió más reciente al más viejo. Datos hasta el boletín del 18 nov. 2026.</p>
+            <div class="lista-casos">
+            <article class="seguido">
+              <p class="apodo">El juicio de la casa <span class="nuevo">Nuevo</span> <button type="button" class="boton-texto">Cambiar nombre</button></p>
+              <p class="tarjeta-datos" style="margin:.1rem 0 .4rem">Exp. 184/2025 · Juzgado Octavo de lo Civil</p>
+              <p style="margin:0 0 .4rem"><span class="etq etq-prevencion">Prevención</span> 3 nov. 2026</p>
+              <a href="#p-ficha">Ver qué pasó</a>
+            </article>
+            <article class="seguido">
+              <p class="apodo">Lo de mi tía <button type="button" class="boton-texto">Cambiar nombre</button></p>
+              <p class="tarjeta-datos" style="margin:.1rem 0 .4rem">Exp. 922/2023 · Juzgado Quinto de lo Familiar</p>
+              <p style="margin:0 0 .4rem"><span class="etq etq-acuerdo">1 acuerdo</span> 14 ago. 2026</p>
+              <a href="#p-ficha">Ver qué pasó</a>
+            </article>
+            </div>
+            <section class="instalar" aria-labelledby="t-instalar">
+              <h4 id="t-instalar">Tenlo a mano</h4>
+              <p style="color:#ddd6c8">Agrega el Boletín a la pantalla de inicio y abre tus expedientes con un toque, como una app.</p>
+              <button type="button" class="boton">Agregar a la pantalla de inicio</button>
+            </section>
+            <p class="privacidad"><b>Sin cuenta y sin correo.</b> La lista se guarda solo en este navegador.</p>
+          </div>
+          <div class="menu-mas" hidden></div>
+        </div>
+      </div>
+    </div>
+    <div class="rev-notas">
+      <h3>Qué cambia</h3>
+      <ol>
+        <li>Cada expediente con su apodo, el último movimiento con su etiqueta y "Nuevo" si salió algo desde la última visita.</li>
+        <li>Ofrecer instalar el sitio (PWA) recién cuando hay algo que seguir. Es la forma de volver sin pedir correo.</li>
+      </ol>
+      <p class="pendiente"><strong>Decisión 5:</strong> si la instalación como app entra en esta tanda.</p>
+    </div>
+  </section>
+
+  <!-- 7. Menú -->
+  <section class="rev-pantalla" id="p-menu" aria-labelledby="t-menu">
+    <h2 id="t-menu">7. Menú "Más" <small>las secciones de consulta</small></h2>
+    <div>
+      <div class="telefono">
+        <div class="telefono-pantalla app">
+          <header class="app-cab">
+            <a class="app-marca" href="#p-portada"><span>Bandatos · CDMX</span><b>Boletín Judicial</b></a>
+            <nav class="app-nav" aria-label="Principal (menú)">
+              <a href="#p-resultados">Buscar</a>
+              <a href="#p-seguidos"><span data-nombre="corto">Seguidos</span> <span class="contador" data-contador hidden>0</span></a>
+              <button type="button" class="abrir-menu" aria-expanded="true">Más</button>
+            </nav>
+          </header>
+          <div class="app-main"><p class="solo-ancho-bloque">En escritorio no hay menú "Más": las secciones están completas en el encabezado.</p></div>
+          <div class="menu-mas fijo"></div>
+        </div>
+      </div>
+    </div>
+    <div class="rev-notas">
+      <p class="antes"><strong>Hoy:</strong> Buscar, Mis expedientes, Empresas, Tipos de juicio, Desempeño, Por fecha y Fuentes, todo al mismo nivel y en dos filas.</p>
+      <h3>Qué cambia</h3>
+      <ol>
+        <li>Las cinco secciones de consulta pasan a "Más", cada una con una línea que dice para qué sirve.</li>
+        <li>Se abre como panel lateral: <code>aria-expanded</code>, cierra con Escape, con el botón Cerrar o tocando afuera, y el foco vuelve a "Más". Probalo en cualquier teléfono.</li>
+        <li>En escritorio el menú puede seguir completo, en este orden.</li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- 8. Empresa -->
+  <section class="rev-pantalla" id="p-empresa" aria-labelledby="t-empresa">
+    <h2 id="t-empresa">8. Ficha de empresa <small>la entrada de Google</small></h2>
+    <div>
+      <div class="telefono">
+        <div class="telefono-pantalla app">
+          <header class="app-cab">
+            <a class="app-marca" href="#p-portada"><span>Bandatos · CDMX</span><b>Boletín Judicial</b></a>
+            <nav class="app-nav" aria-label="Principal (empresa)">
+              <a href="#p-resultados">Buscar</a>
+              <a href="#p-seguidos"><span data-nombre="corto">Seguidos</span> <span class="contador" data-contador hidden>0</span></a>
+              <button type="button" class="abrir-menu" aria-expanded="false">Más</button>
+            </nav>
+          </header>
+          <div class="app-main">
+            <p style="margin:0 0 .25rem" class="nota">Empresa</p>
+            <h3>Banco Ficticio, S.A.</h3>
+            <section class="resumen" aria-labelledby="t-resumen-emp">
+              <h4 id="t-resumen-emp">En resumen</h4>
+              <p>Banco Ficticio aparece en 1,240 expedientes desde octubre de 2016. En 9 de cada 10 es la parte que demanda. La mayoría son juicios especiales hipotecarios (71 %) y ejecutivos mercantiles (18 %), sobre todo en los juzgados Octavo, Tercero y Vigésimo de lo Civil.</p>
+              <p>El año con más expedientes fue 2024, con 170. En 2026 lleva 119. 214 de sus expedientes tienen sentencia definitiva publicada.</p>
+              <p class="nota">Escrito por un programa con reglas fijas, sin IA. <a href="#p-metodologia">Cómo se hace</a>. Datos de ejemplo.</p>
+            </section>
+            <div class="emp-resumen">
+            <div class="hero-num">
+              <div><b>1,240</b><span>expedientes</span></div>
+              <div><b>2016</b><span>primer aviso</span></div>
+            </div>
+            <figure class="grafico" id="g-empresa" style="margin:0 0 1rem">
+              <h4 id="g-empresa-t">Expedientes con avisos por año</h4>
+              <p class="sub">2016 empieza en octubre. Datos de ejemplo.</p>
+              <div class="lienzo"></div>
+            </figure>
+            </div>
+            <h4>Sus expedientes</h4>
+            <div class="tabla-scroll" tabindex="0" role="region" aria-labelledby="t-tabla-emp">
+              <table>
+                <caption id="t-tabla-emp" class="visualmente-oculto">Expedientes de Banco Ficticio, se desplaza a los costados</caption>
+                <thead><tr><th scope="col">Expediente</th><th scope="col">Juzgado</th><th scope="col">Tipo</th><th scope="col" class="num">Avisos</th><th scope="col">Último</th></tr></thead>
+                <tbody>
+                  <tr><td><a href="#p-ficha">184/2025</a></td><td>Octavo Civil</td><td>Hipotecario</td><td class="num">4</td><td>3 nov. 2026</td></tr>
+                  <tr><td><a href="#p-ficha">77/2024</a></td><td>Vigésimo Civil Oral</td><td>Oral mercantil</td><td class="num">11</td><td>28 oct. 2026</td></tr>
+                  <tr><td><a href="#p-ficha">1021/2022</a></td><td>Tercero Civil</td><td>Hipotecario</td><td class="num">23</td><td>2 oct. 2026</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="nota" style="margin-top:.4rem">Desliza la tabla a los costados para ver todas las columnas.</p>
+            <p class="reportar"><a href="#priv-derechos">Reportar este perfil</a> <span class="nota">Si un dato está mal o junta empresas distintas.</span></p>
+          </div>
+          <div class="menu-mas" hidden></div>
+        </div>
+      </div>
+    </div>
+    <div class="rev-notas">
+      <p class="antes"><strong>Hoy:</strong> 231 de 322 sesiones desde Google entran por una ficha de empresa. Funciona, el riesgo es que las tablas anchas desborden como en la portada.</p>
+      <h3>Qué cambia</h3>
+      <ol>
+        <li>Estructura igual a la de hoy. Las tablas, dentro de un contenedor con scroll propio y foco de teclado, para que nunca empujen la página.</li>
+        <li>Dos cifras como tarjeta en vez de un párrafo.</li>
+        <li><b>Resumen narrativo</b> antes de los números: de qué lado litiga, qué tipos de juicio, dónde, el año pico y cuántas sentencias. Sale de los agregados que ya existen (<code>empresas_anios</code>, <code>tipo_empresa</code>), sin consultas nuevas.</li>
+        <li>Gráfico de una serie en el verde claro del sitio (pasa el validador de color contra la superficie), etiquetas directas en extremos, grilla tenue, tooltip con mouse, toque y teclado, y tabla equivalente.</li>
+      </ol>
+    </div>
+  </section>
+  <!-- 9. Metodología -->
+  <section class="rev-pantalla" id="p-metodologia" aria-labelledby="t-metodologia">
+    <h2 id="t-metodologia">9. Metodología <small>qué hace un programa y qué no</small></h2>
+    <div>
+      <div class="telefono">
+        <div class="telefono-pantalla app">
+          <header class="app-cab">
+            <a class="app-marca" href="#p-portada"><span>Bandatos · CDMX</span><b>Boletín Judicial</b></a>
+            <nav class="app-nav" aria-label="Principal (metodología)">
+              <a href="#p-resultados">Buscar</a>
+              <a href="#p-seguidos"><span data-nombre="corto">Seguidos</span> <span class="contador" data-contador hidden>0</span></a>
+              <button type="button" class="abrir-menu" aria-expanded="false">Más</button>
+            </nav>
+          </header>
+          <div class="app-main texto-legal">
+            <h3>Cómo se hace este sitio</h3>
+            <p>Los datos vienen del Boletín Judicial que el Poder Judicial de la Ciudad de México publica en PDF cada día hábil. Un programa baja cada boletín del portal oficial, saca el texto en nuestro servidor y separa cada aviso en partes, tipo de juicio, expediente y juzgado. Las reglas con que se lee cada aviso están explicadas en <a href="https://github.com/bandatos/boletin-judicial-cdmx/blob/main/scraper/PARSEO.md">las notas de parseo</a>.</p>
+            <p>Usamos inteligencia artificial para escribir buena parte del código y para estudiar los primeros PDF hasta entender cómo están armados. Lo que corre todos los días no usa IA: la descarga, la actualización y lo que ves en cada perfil y expediente lo produce código con reglas fijas, que da siempre el mismo resultado con el mismo boletín. Ningún nombre ni aviso se manda a un servicio de IA ni a otra empresa para procesarlo. La actualización diaria está en <a href="https://github.com/bandatos/boletin-judicial-cdmx/blob/main/scraper/diario.py">scraper/diario.py</a> y la forma de reconocer personas y empresas, en <a href="https://github.com/bandatos/boletin-judicial-cdmx/blob/main/scraper/boletin_rs/src/partes.rs">partes.rs</a>.</p>
+            <p>Los resúmenes de expedientes, personas y empresas también son plantillas: cada frase sale de un dato de la base, como una fecha, un tipo de acuerdo o una parte. Por eso no inventan, pero tampoco interpretan: no dicen qué contiene un acuerdo ni si un juicio terminó por convenio. Todo el código es abierto en <a href="https://github.com/bandatos/boletin-judicial-cdmx">github.com/bandatos/boletin-judicial-cdmx</a>.</p>
+            <h4>Límites que conviene saber</h4>
+            <ul>
+              <li>El programa puede leer mal un aviso. Cada uno enlaza a la página del PDF oficial para revisarlo.</li>
+              <li>Dos personas con el mismo nombre se ven como una sola: el boletín no publica CURP ni otro dato que las distinga.</li>
+              <li>El boletín no informa el domicilio, ni qué dice cada acuerdo, ni cuándo termina un juicio por convenio o desistimiento.</li>
+              <li>Los datos empiezan en octubre de 2016, con el primer boletín disponible.</li>
+            </ul>
+            <p class="reportar"><a href="#priv-derechos">Reportar un error o un perfil</a></p>
+          </div>
+          <div class="menu-mas" hidden></div>
+        </div>
+      </div>
+    </div>
+    <div class="rev-notas">
+      <p class="antes"><strong>Hoy:</strong> la página "Fuentes" explica el proceso en seis pasos, pero no dice qué papel tuvo la IA ni que no hay un modelo de lenguaje detrás de los datos. Cuando lleguen los resúmenes narrativos, quien lea un párrafo bien escrito va a suponer que lo escribió una IA.</p>
+      <h3>Qué cambia</h3>
+      <ol>
+        <li>Tres párrafos: de dónde vienen los datos, dónde se usó IA (código y análisis inicial) y dónde no (descarga, actualización, perfiles y resúmenes).</li>
+        <li>Un enlace por párrafo a un archivo del repositorio, para que cualquiera lo pueda revisar: <code>scraper/PARSEO.md</code>, <code>scraper/diario.py</code> y <code>scraper/boletin_rs/src/partes.rs</code>. Verificado: los tres están en <code>main</code>.</li>
+        <li>Cada resumen lleva la aclaración "Escrito por un programa con reglas fijas, sin IA" con enlace a esta página.</li>
+        <li>Los límites se dicen aquí una sola vez, en lenguaje simple, y se enlazan desde los avisos de mezcla de personas.</li>
+      </ol>
+      <p class="pendiente"><strong>Al implementar:</strong> sumar el enlace al generador de resúmenes cuando esté en el repo (hoy es un prototipo fuera de git). Verificado en el código: el scraper y el servidor no llaman a ninguna API de IA. La única empresa externa que recibe datos de navegación es Google Analytics, y eso se declara en el aviso de privacidad.</p>
+    </div>
+  </section>
+
+  <!-- 10. Privacidad -->
+  <section class="rev-pantalla" id="p-privacidad" aria-labelledby="t-privacidad">
+    <h2 id="t-privacidad">10. Privacidad <small>a dónde lleva "Reportar este perfil"</small></h2>
+    <div>
+      <div class="telefono">
+        <div class="telefono-pantalla app">
+          <header class="app-cab">
+            <a class="app-marca" href="#p-portada"><span>Bandatos · CDMX</span><b>Boletín Judicial</b></a>
+            <nav class="app-nav" aria-label="Principal (privacidad)">
+              <a href="#p-resultados">Buscar</a>
+              <a href="#p-seguidos"><span data-nombre="corto">Seguidos</span> <span class="contador" data-contador hidden>0</span></a>
+              <button type="button" class="abrir-menu" aria-expanded="false">Más</button>
+            </nav>
+          </header>
+          <div class="app-main texto-legal">
+            <h3>Aviso de privacidad</h3>
+            <p><b>Responsable:</b> Bandatos, como parte de Todo Derecho Vecino. Correo: <a href="mailto:cdmx.bandatos@gmail.com">cdmx.bandatos@gmail.com</a>.</p>
+            <h4>Si apareces en el boletín</h4>
+            <p>Mostramos tu nombre, tu papel en el juicio, el expediente, el juzgado y las fechas, tal como los publicó el Boletín Judicial de la Ciudad de México. Si un dato no debió publicarse ahí, la queja va al Poder Judicial, que es quien lo publica. Nosotros podemos corregirlo u ocultarlo en este sitio. No sumamos datos de otras fuentes. Las páginas de persona no aparecen en buscadores y avisan que pueden juntar a personas con el mismo nombre.</p>
+            <h4>Si usas el sitio</h4>
+            <p>No pedimos cuenta ni correo y no guardamos tu IP. Google Analytics registra las páginas que visitas y lo que buscas, para medir el uso del sitio. Puedes bloquearlo en tu navegador y el sitio funciona igual. Tu lista de casos se guarda en tu navegador.</p>
+            <h4>Para qué</h4>
+            <p>Para que cualquier persona pueda encontrar y seguir un juicio, y para dar transparencia sobre el trabajo de juzgados y salas. No vendemos datos ni usamos inteligencia artificial para generarlos.</p>
+            <h4 id="priv-derechos" tabindex="-1">Reportar un perfil o pedir que se corrija</h4>
+            <p>Escribe a <a href="mailto:cdmx.bandatos@gmail.com">cdmx.bandatos@gmail.com</a> y dinos:</p>
+            <ol>
+              <li>El enlace al perfil o al expediente.</li>
+              <li>Qué pasa: un dato mal leído, personas distintas juntas, o que no quieres que tu nombre se pueda buscar aquí.</li>
+              <li>Tu nombre, un medio para responderte y una identificación. Puedes tapar todo menos el nombre y la foto.</li>
+            </ol>
+            <p>Respondemos en un máximo de 20 días hábiles y lo aplicamos en los 15 siguientes. Es gratis. Podemos corregir u ocultar datos en este sitio, pero no podemos cambiar el boletín oficial. Si no estás de acuerdo con la respuesta, puedes acudir a la Secretaría Anticorrupción y Buen Gobierno.</p>
+            <a class="boton ancho" href="mailto:cdmx.bandatos@gmail.com?subject=Reporte%20de%20perfil">Escribir para reportar</a>
+            <p class="nota" style="margin-top:.8rem"><a href="#p-privacidad">Aviso de privacidad completo</a> · Última actualización: [fecha]</p>
+          </div>
+          <div class="menu-mas" hidden></div>
+        </div>
+      </div>
+    </div>
+    <div class="rev-notas">
+      <p class="antes"><strong>Hoy:</strong> el sitio no tiene aviso de privacidad ni forma de pedir que se corrija o se quite un perfil, aunque publica nombres de personas y manda a Google Analytics lo que se busca.</p>
+      <h3>Qué cambia</h3>
+      <ol>
+        <li>Aviso de privacidad simplificado en esta página. El completo está en <code>docs/politica-datos-personales-2026-11.md</code>, con la estructura y el tono de la política de Pídala (30/10/2026): responsable, qué publica el sitio, quejas sobre la fuente, datos de visitantes, proveedores, tabla de cookies, conservación y derechos. Ambos siguen la ley federal de datos personales en posesión de particulares del 20/03/2025 (reforma del 14/11/2025). Los artículos están cotejados con el texto vigente de Diputados: aviso simplificado con las fracciones I a IV del art. 15 (art. 16, fr. II), plazos ARCO de 20 y 15 días hábiles (art. 31), y la Secretaría Anticorrupción y Buen Gobierno como autoridad, en lugar del INAI.</li>
+        <li>"Reportar este perfil", en persona, empresa y metodología, lleva directo a la sección de cómo pedir la corrección, con los tres datos que necesitamos y un botón de correo.</li>
+        <li>Separa los datos de quien aparece en el boletín de los datos de quien usa el sitio, porque son grupos distintos con riesgos distintos.</li>
+        <li>Es honesto sobre Google Analytics: lo que se busca, que suele ser un nombre, llega a Google.</li>
+      </ol>
+      <p class="pendiente"><strong>Falta para publicar:</strong> plazo de conservación de los registros y ubicación del servidor. El responsable va sin domicilio ni nombre legal, y el art. 15 pide los dos. Una persona abogada tiene que revisar tres hipótesis: qué norma obliga a publicar el boletín (la ley lo exige para considerarlo fuente de acceso público), si Google es encargado o tercero, y si el tipo de juicio familiar es un dato sensible. Además, hay que decidir qué se hace ante una oposición: quitar el perfil, dejar iniciales o las dos cosas.</p>
+      <p class="pendiente"><strong>Hallazgo en el código:</strong> "Mis casos" no es del todo privado. <code>/api/expedientes?ids=</code> deja los números en el registro del servidor, aunque sin IP. En esta demo el texto ya dice "no guardamos tu lista en el servidor".</p>
+    </div>
+  </section>
+
+  <section class="rev-pantalla" id="criterios" aria-labelledby="t-criterios" style="grid-template-columns:1fr">
+    <h2 id="t-criterios">Criterios aplicados</h2>
+    <div class="rev-notas">
+      <h3>Heurísticas de Nielsen (problemas de hoy que ataca la propuesta)</h3>
+      <table>
+        <caption class="visualmente-oculto">Heurística, problema actual, severidad y pantalla donde se resuelve</caption>
+        <thead><tr><th scope="col">Heurística</th><th scope="col">Hoy</th><th scope="col">Severidad</th><th scope="col">Dónde</th></tr></thead>
+        <tbody>
+          <tr><td>1. Visibilidad del estado</td><td style="white-space:normal">La búsqueda tarda 5 a 21 s sin ninguna señal</td><td>Mayor</td><td>1, 2</td></tr>
+          <tr><td>8. Estético y minimalista</td><td style="white-space:normal">Seis acciones del mismo peso en la ficha, tablas y cifras en la portada</td><td>Mayor</td><td>1, 3</td></tr>
+          <tr><td>6. Reconocer mejor que recordar</td><td style="white-space:normal">La tarjeta empieza por el número, que la persona no sabe</td><td>Mayor</td><td>2</td></tr>
+          <tr><td>7. Flexibilidad y eficiencia</td><td style="white-space:normal">Guardar solo en la ficha, lejos del PDF</td><td>Mayor</td><td>2, 3, 4</td></tr>
+          <tr><td>2. Correspondencia con el mundo real</td><td style="white-space:normal">"Avisos", "Mis expedientes" y etiquetas sin explicar</td><td>Menor</td><td>3, 5</td></tr>
+          <tr><td>9. Recuperarse de errores</td><td style="white-space:normal">Resultados con palabras repartidas entre personas mezclados con los buenos</td><td>Mayor</td><td>2</td></tr>
+          <tr><td>10. Ayuda</td><td style="white-space:normal">Mis expedientes vacío no dice cómo se llena</td><td>Menor</td><td>5</td></tr>
+          <tr><td>3. Control y libertad</td><td style="white-space:normal">El PDF a pantalla completa en el celular tapa el sitio</td><td>Mayor <span class="sinverif">[sin verificar]</span></td><td>4</td></tr>
+        </tbody>
+      </table>
+      <h3 style="margin-top:1rem">Arquitectura de información</h3>
+      <ul>
+        <li>Un recorrido principal: nombre, expediente, qué pasó, seguirlo. Navegación principal de tres entradas (Buscar, <span data-nombre="largo">Seguidos</span>, Más), profundidad máxima de dos niveles.</li>
+        <li>Un solo nombre por concepto en toda la interfaz: <span data-nombre="boton">Seguir</span> para la acción y <span data-nombre="largo">Seguidos</span> para la lista (decisión 1). "Movimiento" para lo que hoy se llama aviso, en el texto para el público.</li>
+        <li>"Mis casos" usa la palabra de la persona: dice "mi juicio" o "mi caso", no "expediente". La acción es Guardar, porque es lo que pasa (queda guardado en el navegador). "Seguir" promete avisos que todavía no existen.</li>
+        <li>Tres breakpoints: menos de 600 px (celular, una columna, menú Más y filtros plegados), de 600 a 1023 (más aire, filtros a la vista, tarjetas en dos columnas) y 1024 o más (menú completo, columnas laterales en resultados y ficha, PDF en panel lateral y tablas de la portada). Se definen con container queries, así cada marco de esta demo se comporta como la pantalla real.</li>
+        <li>Las URLs actuales no cambian (<code>/buscar</code>, <code>/expediente/:id</code>, <code>/empresas/:slug</code>, <code>/mis-expedientes</code>).</li>
+      </ul>
+      <h3>Accesibilidad (WCAG 2.1 AA)</h3>
+      <ul>
+        <li>Lighthouse sobre esta demo: 99 en accesibilidad. El único hallazgo (orden de encabezados en el menú) está corregido.</li>
+        <li>Etiquetas visibles en los campos, objetivos táctiles de al menos 44 px, foco visible, estados con <code>aria-pressed</code>, <code>aria-expanded</code> y <code>role="status"</code>, menú que cierra con Escape y devuelve el foco, movimiento reducido respetado.</li>
+        <li>Pendiente para el sitio real: auditar con lector de pantalla en un teléfono (TalkBack) el recorrido completo.</li>
+      </ul>
+      <h3>Gráficos</h3>
+      <ul>
+        <li>Una serie, un color: <code>#3d7a3a</code> pasa el validador de dataviz contra la superficie <code>#fffdf9</code> (banda de luminosidad, croma y contraste 3:1). <code>#2c5a2a</code>, el verde principal, no pasa.</li>
+        <li>Sin leyenda porque es una sola serie (el título la nombra), etiquetas directas selectivas, grilla tenue, extremos redondeados anclados a la base, tooltip con mouse, teclado y toque, y tabla equivalente en cada gráfico.</li>
+        <li>El sitio no tiene modo oscuro, así que los gráficos tampoco.</li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<template id="tpl-menu">
+  <nav aria-label="Más secciones">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem">
+      <h3 style="font-size:1.05rem;margin:0">Más secciones</h3>
+      <button type="button" class="boton-texto cerrar-menu">Cerrar</button>
+    </div>
+    <ul>
+      <li><a href="#p-empresa">Empresas<small>Qué juicios tiene una empresa</small></a></li>
+      <li><a href="#p-menu">Tipos de juicio<small>Cuántos hay de cada tipo y dónde se tramitan</small></a></li>
+      <li><a href="#p-menu">Juzgados y salas<small>Sentencias y tiempos de cada órgano</small></a></li>
+      <li><a href="#p-menu">Lo publicado cada día<small>Cada boletín, por fecha</small></a></li>
+      <li><a href="#p-metodologia">Metodología<small>De dónde vienen los datos y qué hace un programa</small></a></li>
+      <li><a href="#p-privacidad">Privacidad<small>Qué datos tratamos y cómo pedir que se corrijan</small></a></li>
+    </ul>
+    <p class="nota">Bandatos · Todo Derecho Vecino</p>
+  </nav>
+</template>
+
+<script>
+(function () {
+  'use strict';
+
+  // ── Nombre de la sección (decisión 1) ──
+  var NOMBRES = {
+    casos: { corto: 'Mis casos', largo: 'Mis casos', boton: 'Guardar', 'boton-largo': 'Guardar en Mis casos', hecho: 'En Mis casos' },
+    seguidos: { corto: 'Seguidos', largo: 'Seguidos', boton: 'Seguir', 'boton-largo': 'Seguir este expediente', hecho: 'Siguiendo' },
+    sigo: { corto: 'Sigo', largo: 'Expedientes que sigo', boton: 'Seguir', 'boton-largo': 'Seguir este expediente', hecho: 'Siguiendo' },
+    mis: { corto: 'Mis exp.', largo: 'Mis expedientes', boton: 'Guardar', 'boton-largo': 'Guardar en Mis expedientes', hecho: 'Guardado' }
+  };
+  var nombreActual = 'casos';
+  function aplicarNombre(v) {
+    nombreActual = v;
+    document.querySelectorAll('[data-nombre]').forEach(function (el) {
+      var k = el.getAttribute('data-nombre');
+      var btn = el.closest('button.seguir');
+      if (btn && btn.getAttribute('aria-pressed') === 'true') { el.textContent = NOMBRES[v].hecho; return; }
+      el.textContent = NOMBRES[v][k];
+    });
+  }
+  document.querySelectorAll('input[name="nombre-seccion"]').forEach(function (r) {
+    r.addEventListener('change', function () { aplicarNombre(r.value); });
+  });
+
+  aplicarNombre('casos');
+
+  // ── Navegación completa para escritorio (se ve desde 1024 px) ──
+  document.querySelectorAll('.app-nav').forEach(function (nav) {
+    var mas = nav.querySelector('.abrir-menu');
+    [['Empresas', '#p-empresa'], ['Tipos de juicio', '#p-menu'], ['Juzgados y salas', '#p-menu'], ['Por fecha', '#p-menu'], ['Fuentes', '#p-menu']].forEach(function (x) {
+      var a = document.createElement('a');
+      a.className = 'solo-ancho'; a.href = x[1]; a.textContent = x[0];
+      nav.insertBefore(a, mas);
+    });
+  });
+
+  // ── Anchos de pantalla: uno por pantalla, y el de arriba cambia todas ──
+  var ALTOS = { 360: 660, 440: 820, 820: 1040, 1366: 650 };
+  var ETQ = { 360: '360', 440: '440', 820: '820', 1366: '1366' };
+  var DESC = { 360: 'celular chico', 440: 'celular grande', 820: 'tablet', 1366: 'laptop' };
+  document.querySelectorAll('.rev-pantalla').forEach(function (sec, n) {
+    var t = sec.querySelector('.telefono');
+    if (!t) return;
+    var m = document.createElement('div');
+    m.className = 'marco';
+    t.parentNode.insertBefore(m, t);
+    m.appendChild(t);
+    var r = m.parentNode.querySelector('.telefono-rotulo');
+    if (!r) { r = document.createElement('p'); r.className = 'telefono-rotulo'; m.parentNode.appendChild(r); }
+    r.setAttribute('data-texto', r.textContent);
+    var fs = document.createElement('fieldset');
+    fs.className = 'anchos';
+    var titulo = sec.querySelector('h2').textContent.replace(/\s+/g, ' ').trim();
+    fs.innerHTML = '<legend>Ancho de pantalla: ' + titulo + '</legend>' + [360, 440, 820, 1366].map(function (w) {
+      return '<label title="' + w + ' px, ' + DESC[w] + '"><input type="radio" name="ancho-' + n + '" value="' + w + '"' + (w === 360 ? ' checked' : '') + '>' + ETQ[w] + '</label>';
+    }).join('');
+    m.parentNode.insertBefore(fs, m);
+    sec.setAttribute('data-ancho', '360');
+    fs.addEventListener('change', function (e) { sec.setAttribute('data-ancho', e.target.value); escalar(sec); });
+  });
+  function escalar(sec) {
+    var W = +sec.getAttribute('data-ancho'), H = ALTOS[W];
+    sec.style.setProperty('--w', W + 'px');
+    sec.style.setProperty('--h', H + 'px');
+    sec.style.setProperty('--col-disp', (W < 600 ? W + 20 : 400) + 'px');
+    sec.classList.toggle('ancho-grande', W >= 600);
+    var m = sec.querySelector('.marco'), t = m.querySelector('.telefono');
+    var esc = Math.min(1, m.clientWidth / (W + 20));
+    t.style.transform = esc < 1 ? 'scale(' + esc + ')' : '';
+    m.style.height = ((H + 20) * esc) + 'px';
+    var r = m.parentNode.querySelector('.telefono-rotulo');
+    r.innerHTML = '<span class="medida">' + W + ' × ' + H + (esc < 1 ? ' · a escala ' + Math.round(esc * 100) + ' %' : '') + '</span>' + (r.getAttribute('data-texto') ? ' · ' + r.getAttribute('data-texto') : '');
+  }
+  function escalarTodas() { document.querySelectorAll('.rev-pantalla[data-ancho]').forEach(escalar); }
+  document.querySelectorAll('input[name="ancho"]').forEach(function (r) {
+    r.addEventListener('change', function () {
+      document.querySelectorAll('.rev-pantalla[data-ancho]').forEach(function (sec) {
+        sec.setAttribute('data-ancho', r.value);
+        var i = sec.querySelector('.anchos input[value="' + r.value + '"]');
+        if (i) i.checked = true;
+      });
+      escalarTodas();
+    });
+  });
+  window.addEventListener('resize', escalarTodas);
+  escalarTodas();
+
+  // ── Resultados ──
+  var RESULTADOS = [
+    { exp: '184/2025', org: 'Juzgado Octavo de lo Civil', tipo: 'Hipotecario', a: 'Banco Ficticio, S.A.', b: '<mark>María</mark> del Carmen <mark>Ejemplo Ruiz</mark>', etq: ['prevencion', 'Prevención'], f: '3 nov. 2026' },
+    { exp: '2208/2022', org: 'Juzgado Décimo de lo Civil', tipo: 'Ejecutivo mercantil', a: 'Financiera Imaginaria, S.A.P.I.', b: '<mark>María</mark> del Carmen <mark>Ejemplo Ruiz</mark>', etq: ['sentencia', 'Sentencia'], f: '21 ago. 2023' },
+    { exp: '922/2023', org: 'Juzgado Quinto de lo Familiar', tipo: 'Familiar', a: 'Pérez Inventado Jorge', b: '<mark>María</mark> Luisa <mark>Ejemplo Ruiz</mark>', etq: ['acuerdo', '1 acuerdo'], f: '14 ago. 2026' },
+    { exp: '310/2021', org: 'Juzgado Noveno de lo Civil', tipo: 'Arrendamiento', a: 'Inmobiliaria Supuesta, S.A. de C.V.', b: '<mark>María Ejemplo Ruiz</mark>', etq: ['sentencia', 'Sentencia'], f: '2 feb. 2024' },
+    { exp: '45/2019', org: 'Juzgado Primero de lo Familiar', tipo: 'Familiar', a: '<mark>María</mark> del Carmen <mark>Ejemplo Ruiz</mark>', b: 'Gómez Imaginario Luis', etq: ['acuerdo', '3 acuerdos'], f: '9 jun. 2021' }
+  ];
+  var lista = document.querySelector('.lista-resultados');
+  RESULTADOS.forEach(function (r, i) {
+    var art = document.createElement('article');
+    art.className = 'tarjeta';
+    art.innerHTML =
+      '<p class="tarjeta-partes"><a href="#p-ficha">' + r.a + ' <span class="vs" aria-label="contra">vs.</span> ' + r.b + '</a></p>' +
+      '<p class="tarjeta-datos">' + r.org + ' · ' + r.tipo + ' · Exp. ' + r.exp + '</p>' +
+      '<div class="tarjeta-pie"><span class="ultimo"><span class="etq etq-' + r.etq[0] + '">' + r.etq[1] + '</span> ' + r.f + '</span>' +
+      '<button type="button" class="boton borde seguir" aria-pressed="false" data-exp="' + r.exp + '"><span data-nombre="boton">Seguir</span></button></div>';
+    lista.appendChild(art);
+    if (i === 2) {
+      var q = document.createElement('section');
+      q.className = 'intencion';
+      q.setAttribute('aria-labelledby', 't-int-res');
+      q.innerHTML = '<p class="etq-equipo">Pregunta del equipo de Bandatos</p><h4 id="t-int-res">¿Para qué estás buscando?</h4>' +
+        '<div class="opciones"><button type="button">Mi propio juicio</button><button type="button">El de alguien que conozco</button><button type="button">Una empresa o un inmueble</button><button type="button">Trabajo</button><button type="button">Otra cosa</button></div>';
+      lista.appendChild(q);
+    }
+  });
+
+  // Tarjetas del perfil de persona: sus tres juicios.
+  var listaP = document.querySelector('.lista-persona');
+  [RESULTADOS[0], RESULTADOS[1], RESULTADOS[4]].forEach(function (r) {
+    var art = document.createElement('article');
+    art.className = 'tarjeta';
+    art.innerHTML =
+      '<p class="tarjeta-partes"><a href="#p-ficha">' + r.a.replace(/<\/?mark>/g, '') + ' <span class="vs" aria-label="contra">vs.</span> ' + r.b.replace(/<\/?mark>/g, '') + '</a></p>' +
+      '<p class="tarjeta-datos">' + r.org + ' · ' + r.tipo + ' · Exp. ' + r.exp + '</p>' +
+      '<div class="tarjeta-pie"><span class="ultimo"><span class="etq etq-' + r.etq[0] + '">' + r.etq[1] + '</span> ' + r.f + '</span>' +
+      '<button type="button" class="boton borde seguir" aria-pressed="false" data-exp="' + r.exp + '"><span data-nombre="boton">Seguir</span></button></div>';
+    listaP.appendChild(art);
+  });
+
+  // ── Seguir (estado compartido por expediente, contador en el encabezado) ──
+  var seguidos = {};
+  function pintarSeguir() {
+    var n = Object.keys(seguidos).length;
+    document.querySelectorAll('[data-contador]').forEach(function (c) { c.textContent = n; c.hidden = n === 0; });
+    document.querySelectorAll('button.seguir').forEach(function (b) {
+      var on = !!seguidos[b.getAttribute('data-exp')];
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      var span = b.querySelector('[data-nombre]');
+      span.textContent = on ? NOMBRES[nombreActual].hecho : NOMBRES[nombreActual][span.getAttribute('data-nombre')];
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('button.seguir');
+    if (!b) return;
+    var id = b.getAttribute('data-exp');
+    if (seguidos[id]) delete seguidos[id]; else seguidos[id] = true;
+    pintarSeguir();
+  });
+
+  // ── Intención: una respuesta y gracias ──
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('.intencion .opciones button');
+    if (!b) return;
+    var s = b.closest('.intencion');
+    s.innerHTML = '<p style="margin:0" role="status"><b>¡Gracias!</b> Nos ayuda a mejorar el sitio.</p>';
+  });
+
+  // ── Copiar ──
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('button.copiar');
+    if (!b) return;
+    var texto = b.getAttribute('data-copiar');
+    var estado = document.querySelector('[data-estado-copiar]');
+    var fin = function () { estado.textContent = 'Copiado: ' + texto; setTimeout(function () { estado.textContent = ''; }, 4000); };
+    if (navigator.clipboard) navigator.clipboard.writeText(texto).then(fin, fin); else fin();
+  });
+
+  // ── Buscar desde la portada: estado de espera ──
+  // ── Precarga de la búsqueda ──
+  var secRes = document.getElementById('p-resultados');
+  var carga = secRes.querySelector('.cargando-res');
+  var layout = secRes.querySelector('.res-layout');
+  var estadoRes = document.getElementById('estado-res');
+  var msgCarga = carga.querySelector('.estado-carga');
+  var timers = [];
+  function limpiar() { timers.forEach(clearTimeout); timers = []; }
+  function decir(t) { msgCarga.textContent = t; estadoRes.textContent = t; }
+  function buscarDemo(q) {
+    limpiar();
+    layout.hidden = true; carga.hidden = false;
+    secRes.querySelector('.telefono-pantalla').scrollTop = 0;
+    decir('Buscando «' + q + '» en 10 años de boletines…');
+    timers.push(setTimeout(function () { decir('Los nombres comunes tardan más. Seguimos buscando…'); }, 2000));
+    timers.push(setTimeout(function () { decir('Ya casi. Ordenando por coincidencia con el nombre…'); }, 6000));
+    timers.push(setTimeout(function () { carga.hidden = true; layout.hidden = false; estadoRes.textContent = '5 expedientes con el nombre completo.'; msgCarga.textContent = ''; }, 7500));
+  }
+  carga.querySelector('.cancelar-busqueda').addEventListener('click', function () {
+    limpiar(); carga.hidden = true; layout.hidden = false;
+    estadoRes.textContent = 'Búsqueda cancelada.';
+    secRes.querySelector('#q-res').focus();
+  });
+  var fb = document.querySelector('.form-buscar');
+  fb.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var btn = fb.querySelector('button');
+    var q = fb.querySelector('input').value.trim() || 'maria ejemplo ruiz';
+    btn.textContent = 'Buscando…'; btn.disabled = true;
+    secRes.querySelector('#q-res').value = q;
+    buscarDemo(q);
+    setTimeout(function () {
+      btn.textContent = 'Buscar'; btn.disabled = false;
+      secRes.scrollIntoView();
+      var h = document.getElementById('t-resultados'); h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true });
+    }, 400);
+  });
+  secRes.querySelector('.form-local').addEventListener('submit', function (e) {
+    e.preventDefault();
+    buscarDemo(secRes.querySelector('#q-res').value.trim() || 'maria ejemplo ruiz');
+  });
+
+  // ── Filtrar ──
+  var bf = document.getElementById('btn-filtrar');
+  bf.addEventListener('click', function () {
+    var abierto = bf.getAttribute('aria-expanded') === 'true';
+    bf.setAttribute('aria-expanded', abierto ? 'false' : 'true');
+    document.getElementById('filtros-res').hidden = abierto;
+  });
+
+  // ── Menú Más ──
+  var tpl = document.getElementById('tpl-menu');
+  document.querySelectorAll('.menu-mas').forEach(function (m) { m.appendChild(tpl.content.cloneNode(true)); });
+  function cerrarMenu(m) {
+    if (m.classList.contains('fijo')) return;
+    m.hidden = true;
+    var b = m.parentNode.querySelector('.abrir-menu');
+    b.setAttribute('aria-expanded', 'false');
+    b.focus();
+  }
+  document.querySelectorAll('.abrir-menu').forEach(function (b) {
+    var m = b.closest('.telefono-pantalla').querySelector('.menu-mas');
+    if (m.classList.contains('fijo')) { b.disabled = true; return; }
+    b.addEventListener('click', function () {
+      m.hidden = false;
+      b.setAttribute('aria-expanded', 'true');
+      m.querySelector('a').focus();
+    });
+    m.addEventListener('click', function (e) {
+      if (e.target === m || e.target.closest('.cerrar-menu')) cerrarMenu(m);
+    });
+    m.addEventListener('keydown', function (e) { if (e.key === 'Escape') cerrarMenu(m); });
+  });
+  document.querySelectorAll('.menu-mas.fijo .cerrar-menu').forEach(function (b) { b.disabled = true; });
+
+  // ── Gráficos: barras de una serie (dataviz) ──
+  var NS = 'http://www.w3.org/2000/svg';
+  function el(tag, attrs, padre) {
+    var n = document.createElementNS(NS, tag);
+    for (var k in attrs) n.setAttribute(k, attrs[k]);
+    if (padre) padre.appendChild(n);
+    return n;
+  }
+  function fmt(n) { return n.toLocaleString('es-MX'); }
+  function tooltip(fig) {
+    var t = document.createElement('div');
+    t.className = 'tooltip'; t.hidden = true; t.setAttribute('aria-hidden', 'true');
+    fig.appendChild(t);
+    return t;
+  }
+  function mostrar(t, fig, g, texto) {
+    var r = g.getBoundingClientRect(), f = fig.getBoundingClientRect();
+    t.textContent = texto; t.hidden = false;
+    t.style.left = (r.left - f.left + r.width / 2) + 'px';
+    t.style.top = (r.top - f.top) + 'px';
+  }
+  function tablaAlternativa(fig, cab, datos, unidad) {
+    var d = document.createElement('details');
+    var filas = datos.map(function (x) { return '<tr><td>' + x[0] + '</td><td class="num">' + fmt(x[1]) + '</td></tr>'; }).join('');
+    d.innerHTML = '<summary>Ver como tabla</summary><div class="tabla-scroll"><table><thead><tr><th scope="col">' + cab + '</th><th scope="col" class="num">' + unidad + '</th></tr></thead><tbody>' + filas + '</tbody></table></div>';
+    fig.appendChild(d);
+  }
+
+  // Horizontal: categoría a la izquierda, valor directo al final de cada barra.
+  function barrasH(id, datos, unidad, cab) {
+    var fig = document.getElementById(id), lienzo = fig.querySelector('.lienzo');
+    var W = 480, izq = 150, der = 48, alto = 26, gap = 8, H = datos.length * (alto + gap);
+    var max = Math.max.apply(null, datos.map(function (d) { return d[1]; }));
+    var svg = el('svg', { viewBox: '0 0 ' + W + ' ' + (H + 4), role: 'img', 'aria-labelledby': id + '-t', 'aria-describedby': id + '-desc' }, lienzo);
+    var desc = el('desc', { id: id + '-desc' }, svg);
+    desc.textContent = datos.map(function (d) { return d[0] + ': ' + fmt(d[1]) + ' ' + unidad; }).join('. ');
+    el('line', { class: 'base', x1: izq, x2: izq, y1: 0, y2: H }, svg);
+    var t = tooltip(fig);
+    datos.forEach(function (d, i) {
+      var y = i * (alto + gap), w = Math.max(2, (W - izq - der) * d[1] / max);
+      var g = el('g', { class: 'punto', tabindex: '0', role: 'listitem', 'aria-label': d[0] + ': ' + fmt(d[1]) + ' ' + unidad }, svg);
+      var lab = el('text', { class: 'etiqueta-cat', x: izq - 8, y: y + alto / 2 + 4, 'text-anchor': 'end' }, g); lab.textContent = d[0];
+      // Barra anclada a la base, extremo de datos redondeado 4px.
+      el('path', { class: 'marca', d: 'M' + izq + ',' + y + 'h' + (w - 4) + 'a4,4 0 0 1 4,4v' + (alto - 8) + 'a4,4 0 0 1 -4,4h' + (-(w - 4)) + 'z' }, g);
+      var v = el('text', { class: 'valor', x: izq + w + 6, y: y + alto / 2 + 4 }, g); v.textContent = fmt(d[1]);
+      el('rect', { class: 'blanco', x: 0, y: y - gap / 2, width: W, height: alto + gap }, g);
+      var tx = d[0] + ': ' + fmt(d[1]) + ' ' + unidad;
+      g.addEventListener('mouseenter', function () { mostrar(t, fig, g.querySelector('.marca'), tx); });
+      g.addEventListener('focus', function () { mostrar(t, fig, g.querySelector('.marca'), tx); });
+      g.addEventListener('mouseleave', function () { t.hidden = true; });
+      g.addEventListener('blur', function () { t.hidden = true; });
+    });
+    svg.setAttribute('role', 'list');
+    svg.setAttribute('aria-label', fig.querySelector('h3, h4').textContent);
+    tablaAlternativa(fig, cab, datos, unidad);
+  }
+
+  // Columnas por año: etiquetas directas solo en el primero, el último y el máximo.
+  function columnas(id, datos, unidad) {
+    var fig = document.getElementById(id), lienzo = fig.querySelector('.lienzo');
+    var W = 340, H = 170, izq = 8, der = 8, arr = 20, abj = 22;
+    var max = Math.max.apply(null, datos.map(function (d) { return d[1]; }));
+    var n = datos.length, paso = (W - izq - der) / n, ancho = paso - 4;
+    var svg = el('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'list', 'aria-label': fig.querySelector('h3, h4').textContent }, lienzo);
+    var alto = H - arr - abj;
+    [0.5, 1].forEach(function (f) { el('line', { class: 'grilla', x1: izq, x2: W - der, y1: arr + alto * (1 - f), y2: arr + alto * (1 - f) }, svg); });
+    el('line', { class: 'base', x1: izq, x2: W - der, y1: arr + alto, y2: arr + alto }, svg);
+    var t = tooltip(fig);
+    var iMax = datos.findIndex(function (d) { return d[1] === max; });
+    datos.forEach(function (d, i) {
+      var h = Math.max(2, alto * d[1] / max), x = izq + i * paso + 2, y = arr + alto - h;
+      var g = el('g', { class: 'punto', tabindex: '0', role: 'listitem', 'aria-label': d[0] + ': ' + fmt(d[1]) + ' ' + unidad }, svg);
+      el('path', { class: 'marca', d: 'M' + x + ',' + (arr + alto) + 'v' + (-(h - 4)) + 'a4,4 0 0 1 4,-4h' + (ancho - 8) + 'a4,4 0 0 1 4,4v' + (h - 4) + 'z' }, g);
+      if (i === 0 || i === n - 1 || i === iMax) {
+        var v = el('text', { class: 'valor', x: x + ancho / 2, y: y - 5, 'text-anchor': 'middle' }, g); v.textContent = fmt(d[1]);
+      }
+      var a = el('text', { class: 'eje', x: x + ancho / 2, y: H - 6, 'text-anchor': 'middle' }, g); a.textContent = "'" + String(d[0]).slice(2);
+      el('rect', { class: 'blanco', x: x - 2, y: arr, width: paso, height: alto }, g);
+      var tx = d[0] + ': ' + fmt(d[1]) + ' ' + unidad;
+      g.addEventListener('mouseenter', function () { mostrar(t, fig, g.querySelector('.marca'), tx); });
+      g.addEventListener('focus', function () { mostrar(t, fig, g.querySelector('.marca'), tx); });
+      g.addEventListener('mouseleave', function () { t.hidden = true; });
+      g.addEventListener('blur', function () { t.hidden = true; });
+      g.addEventListener('touchstart', function () { mostrar(t, fig, g.querySelector('.marca'), tx); }, { passive: true });
+    });
+    tablaAlternativa(fig, 'Año', datos, unidad);
+  }
+
+  barrasH('g-entradas', [['Portada', 302], ['Buscar', 40], ['Expediente', 21], ['Empresa', 17], ['Persona', 9], ['Fuentes', 8], ['Juzgado', 6], ['Tipo de juicio', 4]], 'sesiones', 'Página de entrada');
+  barrasH('g-recorrido', [['Buscan', 360], ['Abren el boletín', 136], ['Guardan un expediente', 7]], 'personas', 'Paso');
+  barrasH('g-anchos', [['menos de 360', 16], ['360 a 374', 70], ['375 a 389', 84], ['390 a 399', 105], ['400 a 429', 98], ['430 a 767', 121]], 'sesiones', 'Ancho en px');
+  columnas('g-empresa', [[2016, 18], [2017, 96], [2018, 121], [2019, 140], [2020, 88], [2021, 132], [2022, 151], [2023, 163], [2024, 170], [2025, 142], [2026, 119]], 'expedientes');
+  aplicarNombre(nombreActual);
+})();
+</script>
+</body>
+</html>

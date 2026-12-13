@@ -2,42 +2,78 @@ include head.pug
 include chrome.pug
 include mixins.pug
 
-+head(heading ? `${heading} — ${siteTitle}` : siteTitle, tagline, Boolean(heading || searched))
++head(heading ? `${nombreOrgano(heading)} — ${siteTitle}` : siteTitle, tagline, Boolean(heading || searched))
   +siteHeader('buscar')
   main#contenido
 
     if heading
       .container.page-heading
-        h1= heading
+        h1= nombreOrgano(heading)
         //- Acciones del juzgado (página de búsqueda dentro de un juzgado).
         .acciones-pagina
           .exp-acciones-secundarias
             if hayEstadisticas
-              a(href=organoHref(heading, 'juzgado') data-accion="como_trabaja" title=`Sentencias, tiempos y actividad de ${heading} según el boletín`) Cómo trabaja este juzgado
+              a(href=organoHref(heading, 'juzgado') data-accion="como_trabaja") Cómo trabaja este juzgado
             if datosHasta
-              a(href=`/fecha/${datosHasta}?organo=${slugify(heading)}` data-accion="ultimo_boletin" title=`Lo que publicó ${heading} en el boletín del ${fechaMedia(datosHasta)}`) Lo publicado en el último boletín
-            button.boton-copiar.boton-texto(type="button" data-copiar=heading data-accion="copiar_juzgado" title="Copia el nombre del juzgado") Copiar nombre del juzgado
-            a(href="/buscar" data-accion="buscar_todos" title="Buscar en todos los juzgados y salas") Buscar en todos los juzgados
+              a(href=`/fecha/${datosHasta}?organo=${slugify(heading)}` data-accion="ultimo_boletin") Lo publicado en el último boletín
+            button.boton-copiar.boton-texto(type="button" data-copiar=nombreOrgano(heading) data-accion="copiar_juzgado") Copiar nombre del juzgado
+            a(href="/buscar" data-accion="buscar_todos") Buscar en todos los juzgados
 
     if !heading
-      h1.visualmente-oculto Buscar avisos
-    form#search-box(method="GET" action=formAction role="search")
+      h1.visualmente-oculto Buscar juicios
+    //- Rediseño 2026-11: en el celular los filtros van plegados detrás de
+    //- "Filtrar" (behavior.js). Sin JS se ven siempre.
+    form#search-box.form-busqueda-resultados(method="GET" action=formAction role="search")
       .search-row
-        input#q(type="search" name="q" placeholder="Nombre de persona, empresa o institución (o número de expediente)" value=q autocomplete="off" aria-label="Nombre de una de las partes o número de expediente")
-        select#tipo(name="tipo" aria-label="Tipo de juicio")
-          option(value="") Todos los tipos de juicio
-          each t in tipos
-            option(value=t selected=(t === tipo))= t
-        select#anio(name="anio" aria-label="Año del expediente")
-          option(value="") Todos los años
-          each a in anios
-            option(value=a selected=(String(a) === String(anio)))= a
-        button#search-btn(type="submit") Buscar
+        input#q(type="search" name="q" placeholder="Nombre y apellidos, o número de expediente" value=q autocomplete="off" enterkeyhint="search" aria-label="Nombre de una de las partes o número de expediente")
+        button#search-btn.boton(type="submit") Buscar
+      .filtros-fila
+        button.abrir-filtros(type="button" aria-expanded=(tipo || anio ? 'true' : 'false') aria-controls="filtros")
+          | Filtrar
+          if tipo || anio
+            span.filtros-activos  (#{[tipo, anio].filter(Boolean).length})
+        #filtros.filtros(class=(tipo || anio ? 'abiertos' : null))
+          select#tipo(name="tipo" aria-label="Tipo de juicio")
+            option(value="") Todos los tipos de juicio
+            each t in tipos
+              option(value=t selected=(t === tipo))= t
+          select#anio(name="anio" aria-label="Año del expediente")
+            option(value="") Todos los años
+            each a in anios
+              option(value=a selected=(String(a) === String(anio)))= a
+      //- Filtros activos como chips: se ven y se quitan sin abrir el panel
+      //- (cada uno es un enlace a la misma búsqueda sin ese filtro, sin JS).
+      //- Idea de +abFiltrosActivos de abrimos-web-modules.
+      if tipo || anio
+        - const sinFiltro = quitar => { const qs = new URLSearchParams(Object.assign({}, q ? { q } : {}, tipo && quitar !== 'tipo' ? { tipo } : {}, anio && quitar !== 'anio' ? { anio } : {})).toString(); return formAction + (qs ? '?' + qs : '') }
+        ul.filtros-chips(aria-label="Filtros activos")
+          if tipo
+            li
+              a.filtro-chip(href=sinFiltro('tipo') aria-label=`Quitar el filtro de tipo de juicio: ${tipo}`)
+                | Tipo: #{tipo}
+                span(aria-hidden="true")  ✕
+          if anio
+            li
+              a.filtro-chip(href=sinFiltro('anio') aria-label=`Quitar el filtro de año: ${anio}`)
+                | Año: #{anio}
+                span(aria-hidden="true")  ✕
 
     //- El gráfico general solo sin búsqueda: con resultados empujaba la lista
     //- abajo y no hablaba de lo buscado.
     if !searched
-      +graficoAnios(chart, 'Avisos por año del expediente')
+      +graficoAnios(chart, 'Movimientos por año del expediente')
+
+    //- Precarga: al enviar una búsqueda, behavior.js muestra aquí el
+    //- esqueleto de tarjetas y un mensaje que cambia con la espera.
+    #precarga.precarga(hidden)
+      p#precarga-estado.precarga-estado(role="status" aria-live="polite")
+      ol.esqueleto(aria-hidden="true")
+        each n in [1, 2, 3, 4]
+          li
+            span.esq-linea.larga
+            span.esq-linea
+            span.esq-linea.corta
+      p: a.cancelar-busqueda(href="#") Cancelar la búsqueda
 
     #results
       if searched
@@ -47,54 +83,51 @@ include mixins.pug
             = ' '
             a(href=`${formAction}?${new URLSearchParams({ q: sugerencia, ...(tipo ? { tipo } : {}), ...(anio ? { anio } : {}) })}`) «#{sugerencia}»
             | ?
-        if fichas && (fichas.empresas.length || fichas.personas.length)
-          section.coincidencias(aria-labelledby="titulo-coincidencias")
-            h2#titulo-coincidencias Fichas que coinciden con «#{q}»
-            .coincidencias-grupos
-              if fichas.empresas.length
-                div
-                  h3 Empresas
-                  ul
-                    each e in fichas.empresas
-                      li
-                        a(href=`/empresas/${e.slug}`)!= resaltar(e.nombre, q)
-                        span.coincidencia-n= ` · ${num(e.avisos)} avisos`
-              if fichas.personas.length
-                div
-                  h3 Personas
-                  ul
-                    each p in fichas.personas
-                      li
-                        a(href=`/personas/${p.slug}`)!= resaltar(p.nombre, q)
-                        span.coincidencia-n= ` · ${num(p.avisos)} avisos`
-            p.nota Cada ficha reúne los juicios de esa empresa o persona, con su resumen por año y tipo de juicio.
+        if fichas && fichas.personas.length
+          section.coincidencias.coincidencias-personas(aria-labelledby="titulo-personas")
+            h2#titulo-personas ¿Buscas a alguna de estas personas?
+            ul
+              each p in fichas.personas
+                li
+                  a(href=`/personas/${p.slug}`)!= resaltar(p.nombre, q)
+            p.nota Cada nombre reúne sus juicios. Puede juntar a personas distintas con el mismo nombre.
+        if fichas && fichas.empresas.length
+          section.coincidencias(aria-labelledby="titulo-empresas")
+            h2#titulo-empresas Empresas con ese nombre
+            ul
+              each e in fichas.empresas
+                li
+                  a(href=`/empresas/${e.slug}`)!= resaltar(e.nombre, q)
+                  if e.expedientes
+                    span.coincidencia-n= ` · ${num(e.expedientes)} juicio${e.expedientes === 1 ? '' : 's'}`
 
         if resultado.palabras && resultado.palabras.length === 1 && resultado.totalAvisos > AVISO_AMPLIO
           p.aviso-amplio
-            | «#{q}» aparece en #{num(resultado.totalAvisos)} avisos. Para encontrar a alguien en particular, agrega un apellido o el nombre completo.
+            | «#{q}» aparece en demasiados casos para revisarlos uno por uno. Para encontrar a alguien en particular, agrega un apellido o el nombre completo.
         if resultado.relajado
-          p.aviso-amplio Ningún aviso tiene todas esas palabras del mismo lado del juicio: se muestran los que las tienen en cualquier parte.
+          p.aviso-amplio Ningún caso tiene todas esas palabras del mismo lado del juicio: se muestran los que las tienen en cualquier parte.
         if resultado.juzgados && resultado.juzgados.length > 1
           .juzgados-expediente
             p El expediente #{resultado.expediente} existe en #{num(resultado.juzgados.length)} juzgados. Elige uno:
             ul
               each j in resultado.juzgados.slice(0, 30)
                 li
-                  a(href=`/juzgado/${j.slug}?${new URLSearchParams({ q })}`)= j.nombre
+                  a(href=`/juzgado/${j.slug}?${new URLSearchParams({ q })}`)= nombreOrgano(j.nombre)
                   span.coincidencia-n= ` (${num(j.n)})`
             if resultado.juzgados.length > 30
               p.nota Y #{num(resultado.juzgados.length - 30)} más: usa el filtro de tipo de juicio o agrega un nombre.
 
         #result-count
           if resultado.totalExpedientes != null
-            = `${num(resultado.totalExpedientes)} expediente${resultado.totalExpedientes !== 1 ? 's' : ''} (${num(resultado.totalAvisos)} avisos)`
-          else if resultado.totalAvisos != null
-            = `${num(resultado.totalAvisos)} avisos`
+            = `${num(resultado.totalExpedientes)} caso${resultado.totalExpedientes !== 1 ? 's' : ''}`
+          else if resultado.casosAlMenos
+            //- Se cuentan los casos de los movimientos ya leídos (db.js: CONTAR_MS):
+            //- contarlos todos es leer cientos de miles de movimientos.
+            - var redondo = n => { const paso = n >= 1000 ? 1000 : n >= 100 ? 100 : n >= 10 ? 10 : 1; return Math.floor(n / paso) * paso; }
+            = `Más de ${num(redondo(resultado.casosAlMenos))} casos`
           else
-            = `Más de ${num(candidatos)} avisos`
+            | Muchos casos
           |  · del más reciente al más viejo
-        if groups.length
-          +preguntaIntencion()
         if !groups.length
           .sin-resultados
             p #[strong Sin resultados.] Algunas ideas:
@@ -103,8 +136,12 @@ include mixins.pug
               li Prueba sin el tipo de juicio o el año, si los elegiste.
               li Para una empresa, revisa el #[a(href=`/empresas?${new URLSearchParams({ q })}`) listado de empresas].
         #result-list
-          each g in groups
+          each g, i in groups
             +resultCard(g, q)
+            //- La pregunta del equipo después del tercer resultado: primero
+            //- lo que la persona vino a buscar.
+            if i === Math.min(2, groups.length - 1)
+              +preguntaIntencion()
         +paginacion(resultado.pagina, resultado.totalExpedientes == null ? null : Math.ceil(resultado.totalExpedientes / porPagina), hrefPagina, resultado.hayMas)
 
   +siteFooter()

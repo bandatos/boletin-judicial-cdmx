@@ -228,6 +228,17 @@ SQL_RESUMEN = """
         SELECT anio, tipo_juicio_norm AS tipo, COUNT(*) AS n FROM e GROUP BY 1, 2;
     CREATE OR REPLACE TABLE resumen_juzgado AS
         SELECT juzgado, COUNT(*) AS n FROM e WHERE juzgado IS NOT NULL GROUP BY 1;
+    -- Casos (expedientes distintos: juzgado, sala y número) por órgano, tipo
+    -- y año del expediente, para "Ver más" de la ficha y el total de una
+    -- búsqueda solo con filtros. Cada caso cuenta una vez, con su tipo más
+    -- frecuente (MODE), así las sumas por tipo, órgano o año no duplican.
+    CREATE OR REPLACE TABLE resumen_casos AS
+        SELECT organo, tipo, anio, COUNT(*) AS n
+        FROM (SELECT COALESCE(sala, juzgado) AS organo, juzgado, sala, expediente,
+                     MODE(tipo_juicio_norm) AS tipo, MAX(anio) AS anio
+              FROM e WHERE expediente IS NOT NULL AND COALESCE(sala, juzgado) IS NOT NULL
+              GROUP BY 1, 2, 3, 4)
+        GROUP BY 1, 2, 3;
 """
 
 
@@ -564,6 +575,7 @@ def build_completo(args, output, runs, log, bd):
     escribir("resumen_anio_tipo", "CREATE TABLE resumen_anio_tipo (anio INT, tipo TEXT, n INT)",
              "SELECT * FROM resumen_anio_tipo")
     escribir("resumen_juzgado", "CREATE TABLE resumen_juzgado (juzgado TEXT, n INT)", "SELECT * FROM resumen_juzgado")
+    escribir("resumen_casos", agregados.DDL_RESUMEN_CASOS, "SELECT * FROM resumen_casos")
     if args.estadisticas:
         for t in ("organo_mes", "ponencia_mes", "tipo_mes", "tipo_organo", "duracion_expedientes",
                   "organo_duracion", "tipo_duracion"):

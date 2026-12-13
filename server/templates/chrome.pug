@@ -1,34 +1,104 @@
 //- chrome.pug — encabezado y pie compartidos. El sitio es un proyecto de
 //- Todo Derecho Vecino, dentro de Bandatos.
 
+//- Correo sin la dirección en el HTML, para que no la junten los programas
+//- que recorren sitios buscando correos. Las dos mitades van al revés en
+//- data-*, behavior.js arma el mailto. Sin JS se lee "dpo [arroba] abrimos.info"
+//- y el enlace lleva al contacto de la política.
+mixin correo(opciones)
+  - const o = opciones || {}
+  - const [usuario, dominio] = (o.direccion || CORREO_DPO).split('@')
+  - const alReves = t => t.split('').reverse().join('')
+  a.correo(class=o.clase href="/privacidad#contacto" data-u=alReves(usuario) data-d=alReves(dominio) data-asunto=o.asunto data-accion=o.accion data-texto=(o.texto ? '1' : null))= o.texto || `${usuario} [arroba] ${dominio}`
+
 include form-opinion.pug
+include ayuda.pug
 
 mixin siteHeader(activo)
   a.saltar(href="#contenido") Saltar al contenido
+  //- Rediseño 2026-11: en el celular, dos accesos fijos (Buscar y Mis casos)
+  //- y el resto en "Más". Desde 1024 px el menú completo, en el mismo orden.
   header.site-header
     a.brand(href="/")
       img.logo(src=asset('img/bandatos-logo.webp') alt="Bandatos" width="110" height="52" fetchpriority="high")
       span.producto= siteTitle
-    nav.menu
-      a(href="/buscar" class=(activo === 'buscar' ? 'activo' : '') title="Buscar juicios por nombre o número de expediente") Buscar
-      a(href="/mis-expedientes" class=(activo === 'mis' ? 'activo' : '') title="Los expedientes que guardaste en este navegador") Mis expedientes
-      a(href="/empresas" class=(activo === 'empresas' ? 'activo' : '') title="Empresas que aparecen en juicios y sus expedientes") Empresas
-      if hayEstadisticas
-        a(href="/tipos" class=(activo === 'tipos' ? 'activo' : '') title="Estadísticas por tipo de juicio") Tipos de juicio
-        a(href="/salas" class=(activo === 'desempeno' ? 'activo' : '') title="Sentencias y tiempos de salas y juzgados") Desempeño
-      a(href="/fecha" class=(activo === 'fecha' ? 'activo' : '') title="Lo que publicó el boletín cada día") Por fecha
-      a(href="/sources" class=(activo === 'fuentes' ? 'activo' : '') title="De dónde vienen los datos y cómo se procesan") Fuentes
+    nav.menu(aria-label="Principal")
+      a(href="/buscar" class=(activo === 'buscar' ? 'activo' : '') aria-current=(activo === 'buscar' ? 'page' : null)) Buscar
+      +conAyuda('Los expedientes que guardaste en este navegador', { posicion: 'abajo' })
+        a(href="/mis-casos" class=(activo === 'mis' ? 'activo' : '') aria-current=(activo === 'mis' ? 'page' : null))
+          | Mis casos
+          span.contador-casos(data-contador-casos hidden)
+          //- Punto de novedades (behavior.js: novedadesCasos). El texto queda
+          //- oculto a la vista y lo leen los lectores de pantalla.
+          span.nuevos-casos(data-nuevos-casos hidden)
+      button.abrir-mas(type="button" aria-expanded="false" aria-controls="menu-mas") Más
+      .menu-completo
+        +enlacesMas(activo)
+    //- Ventana modal (<dialog> con showModal): encierra el foco, deja inerte
+    //- el fondo y cierra con Escape. Sin JS el botón no hace nada y el menú
+    //- completo sigue en el pie.
+    dialog#menu-mas.menu-mas(aria-labelledby="menu-mas-titulo")
+      .menu-mas-cab
+        p#menu-mas-titulo.menu-mas-titulo Más secciones
+        button.cerrar-mas(type="button") Cerrar
+      ul
+        li: a(href="/empresas") Empresas#[small Qué juicios tiene una empresa]
+        if hayEstadisticas
+          li: a(href="/tipos") Tipos de juicio#[small Cuántos hay de cada tipo y dónde se tramitan]
+          li: a(href="/salas") Juzgados y salas#[small Sentencias y tiempos de cada órgano]
+        li: a(href="/fecha") Lo publicado cada día#[small Cada boletín, por fecha]
+        li: a(href="/sources") Fuentes#[small De dónde vienen los datos y cómo se procesan]
+        li: a(href="/privacidad") Privacidad#[small Qué datos tratamos y cómo pedir que se corrijan]
 
-//- Barra de migas. items: [[texto, href], ..., [texto]]
+mixin enlacesMas(activo)
+  a(href="/empresas" class=(activo === 'empresas' ? 'activo' : '')) Empresas
+  if hayEstadisticas
+    a(href="/tipos" class=(activo === 'tipos' ? 'activo' : '')) Tipos de juicio
+    a(href="/salas" class=(activo === 'desempeno' ? 'activo' : '')) Juzgados y salas
+  a(href="/fecha" class=(activo === 'fecha' ? 'activo' : '')) Por fecha
+  a(href="/sources" class=(activo === 'fuentes' ? 'activo' : '')) Fuentes
+
+//- Aclaración de los resúmenes, igual en expediente, empresa y persona.
+mixin notaResumen(extra)
+  p.nota.nota-resumen
+    | Escrito por un programa con reglas fijas, sin IA.
+    = ' '
+    a(href="/sources#resumenes") Cómo se hace
+    | .
+    if extra
+      = ' ' + extra
+
+//- Párrafos de lib/resumenes.js: trozos { t, id }; con id, enlace al aviso.
+mixin parrafosResumen(parrafos)
+  each par in parrafos
+    p
+      each trozo, i in par
+        if i
+          = ' '
+        if trozo.id
+          a(href=`#aviso-${trozo.id}`)= trozo.t
+        else
+          = trozo.t
+
+//- Botón de reporte de perfiles: lleva a cómo pedir una corrección.
+mixin reportarPerfil(texto)
+  p.reportar
+    a(href="/privacidad#reportar" data-accion="reportar_perfil") Reportar este perfil
+    = ' '
+    span.nota= texto
+
+//- Barra de migas. items: [[texto, href], ..., [texto]]. Lista ordenada con
+//- el separador por CSS (los lectores de pantalla no lo leen) y la página
+//- actual con aria-current, como +abMigas de abrimos-web-modules.
 mixin breadcrumbs(items)
   nav.breadcrumbs(aria-label="Ubicación")
-    each item, i in items
-      if i
-        span.sep ›
-      if item[1]
-        a(href=item[1])= item[0]
-      else
-        span.actual= item[0]
+    ol
+      each item in items
+        li
+          if item[1]
+            a(href=item[1])= item[0]
+          else
+            span.actual(aria-current="page")= item[0]
 
 mixin siteFooter()
   footer.site-footer
@@ -39,11 +109,20 @@ mixin siteFooter()
         #[strong= siteTitle] es un proyecto de Todo Derecho Vecino, dentro de
         #[a(href="https://bandatos.org" target="_blank" rel="noopener") Bandatos],
         con datos del Boletín Judicial del Poder Judicial de la Ciudad de México ·
-        #[a(href="/sources" title="Fuentes y método") de dónde vienen los datos] ·
-        #[a(href="/novedades" title="Cambios recientes del sitio") novedades] ·
-        #[a(href="/opinion" title="Formulario anónimo para contarnos qué te sirvió o qué falta") danos tu opinión]
+        #[a(href="/sources") de dónde vienen los datos] ·
+        #[a(href="/privacidad") privacidad] ·
+        #[a(href="/novedades") novedades] ·
+        #[a(href="/opinion") danos tu opinión]
       if datosHasta
         p.datos-hasta Datos hasta el boletín del #[strong= fechaLarga(datosHasta)].
+      if version && (version.commit || version.base)
+        p.version-sitio
+          if version.commit
+            | Versión #[a(href=version.commitUrl target="_blank" rel="noopener")= version.commit]
+          if version.commit && version.base
+            |  · 
+          if version.base
+            | base #{version.base}#{version.baseFecha ? ` del ${fechaLarga(version.baseFecha)}` : ''}
 
   aside#pdf-panel(aria-label="Documento" hidden)
     .pdf-panel-bar
@@ -62,4 +141,21 @@ mixin siteFooter()
       #pdf-panel-opinion(hidden)
         +formOpinion('pdf')
 
+  //- En el celular el PDF se abre en otra pestaña (Chrome en Android no lo
+  //- muestra en un iframe). Al volver, esta barra ofrece guardar el caso.
+  #pdf-vuelta.pdf-vuelta(role="status" hidden)
+    p#pdf-vuelta-texto
+    .pdf-vuelta-acciones
+      button.boton.boton-guardar-vuelta(type="button" hidden) Guardar en Mis casos
+      button.boton-texto.cerrar-vuelta(type="button") Cerrar
+
+  //- Ofrecer instalar la app (behavior.js la muestra si el navegador lo
+  //- permite y hay al menos un caso guardado).
+  #instalar-app.instalar-app(hidden)
+    p #[strong Ten tus casos a un toque.] Instala el sitio en tu pantalla de inicio: se abre como una app, sin cuenta.
+    .instalar-acciones
+      button.boton.instalar-si(type="button") Instalar
+      button.boton-texto.instalar-no(type="button") Ahora no
+
   script(src=asset('js/behavior.js') defer)
+  script(src=asset('js/ayuda.js') defer)

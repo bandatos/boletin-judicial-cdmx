@@ -1,0 +1,124 @@
+include head.pug
+include chrome.pug
+include mixins.pug
+
+//- Aviso de privacidad. Texto fuente: docs/politica-datos-personales-2026-11.md
+//- (estructura y responsable de la política de Pídala).
+- const LEY = 'https://www.diputados.gob.mx/LeyesBiblio/pdf/LFPDPPP.pdf'
++head(`Privacidad: ${siteTitle}`, `Qué datos personales trata ${siteTitle}, para qué y cómo pedir que se corrijan o se quiten.`)
+  +siteHeader('')
+  +breadcrumbs([[siteTitle, '/'], ['Privacidad']])
+  main#contenido
+    .container.texto-legal
+      h1.titulo-seccion Política de privacidad y cookies
+
+      h2 1. Responsable
+      p Anticoding S.C. (Abrimos.info), RFC ANT221006NX8. Calle Querétaro 120, Depto H, Col. Roma Norte, 06700, Ciudad de México. Correo para temas de datos personales: #[+correo()].
+      p El sitio es parte del proyecto Todo Derecho Vecino, de #[a(href="https://bandatos.org" target="_blank" rel="noopener") Bandatos].
+
+      h2 2. Qué publica el Boletín Judicial CDMX
+      p Este sitio es un buscador del Boletín Judicial que el Poder Judicial de la Ciudad de México publica en PDF cada día hábil. Reúne los boletines desde octubre de 2016 y se actualiza todos los días.
+      p #[strong Los movimientos de cada juicio se publican tal como aparecen en el boletín oficial.] De cada uno tomamos el nombre de las partes, su papel en el juicio (quien demanda o la parte demandada), el expediente, el juzgado o sala, el tipo de juicio, la fecha y el texto. Cada movimiento enlaza a la página del PDF oficial.
+      p El Boletín Judicial es una fuente de acceso público: el Poder Judicial lo publica cada día hábil por disposición de ley (art. 177 de la Ley Orgánica del Poder Judicial de la Ciudad de México) y la lista de acuerdos lleva los nombres de las partes porque es la forma de notificarlas (arts. 125 y 126 del Código de Procedimientos Civiles para el Distrito Federal y art. 214 del Código Nacional de Procedimientos Civiles y Familiares).
+      p Esa lista de acuerdos es además información pública que el Poder Judicial debe difundir y mantener actualizada (art. 69, fr. V, de la #[a(href="https://www.diputados.gob.mx/LeyesBiblio/ref/lgtaip.htm" target="_blank" rel="noopener") Ley General de Transparencia y Acceso a la Información Pública] y art. 72, fr. V, de la Ley de Transparencia para el Acceso y Socialización de la Información de la Ciudad de México).
+      p Lo que agregamos es la organización para buscar por nombre, expediente o empresa, y resúmenes de expedientes, personas y empresas armados por un programa con reglas fijas, sin inteligencia artificial, a partir de esos mismos datos. No sumamos datos de otras fuentes: ni domicilio, ni CURP, ni teléfono. El método está en #[a(href="/sources#como-trabajamos") Fuentes].
+      p Para cuidar a quienes aparecen en el boletín:
+      ul
+        li Las páginas de persona no se muestran en buscadores.
+        li Cada perfil avisa que puede estar juntando a personas distintas con el mismo nombre.
+        li Los resúmenes de una persona no nombran a otras personas físicas, solo a empresas.
+
+      h2#reportar(tabindex="-1") 3. Quejas y reportes sobre la información publicada
+      p La información proviene del Boletín Judicial. Si un dato no debió publicarse ahí, la queja corresponde al Poder Judicial de la Ciudad de México, que es quien lo publica. Nosotros no podemos cambiar el boletín oficial.
+      p Lo que sí podemos hacer es revisar cómo aparece ese dato en este sitio. Escríbenos si:
+      ul
+        li El programa leyó mal un movimiento, por ejemplo cortó un nombre o confundió a las partes.
+        li Un perfil junta a personas distintas con tu nombre.
+        li No quieres que tu nombre se pueda buscar en este sitio.
+      p
+        +correo({ clase: 'boton', asunto: 'Reporte de perfil', accion: 'reportar_correo', texto: 'Escribir para reportar' })
+      p.nota Incluye el enlace al perfil o al expediente y qué pasa. Para corregir o quitar datos tuyos, mira la sección 8.
+      p Si pides que tu nombre no aparezca y procede, tu perfil sigue fuera de los buscadores y tu nombre se muestra solo con iniciales (por ejemplo, #[code G*** L*** J***]) en todo el sitio: perfil, fichas, resultados y texto del boletín. El boletín oficial no cambia.
+
+      h2 4. Datos de quienes visitan el sitio
+      ul
+        li #[strong Registros técnicos:] fecha y hora, página pedida, resultado y el dominio desde el que llegaste. #[strong No guardamos tu dirección IP.] El registro que se guarda en disco anota solo la sección (por ejemplo «buscar» o «expediente»), no lo que buscaste. El de la consola del servidor anota la página completa y se borra con cada actualización del sitio. Se usan para operar el sitio y medir su funcionamiento. Para frenar abusos, el servidor usa tu IP hasta 10 minutos, solo en memoria, para limitar las búsquedas seguidas.
+        li #[strong Formulario de opinión:] lo que escribas y, solo si marcas que aceptas, tu nombre y un medio de contacto. Para frenar abusos, el servidor usa tu IP durante una hora, solo en memoria.
+        li #[strong Analítica:] Google Analytics 4 registra las páginas que visitas, lo que escribes en el buscador (que puede incluir nombres), tu tipo de dispositivo, tu ciudad aproximada y si usas el sitio instalado como app. Puedes bloquearlo en tu navegador y el sitio funciona igual.
+        li #[strong Mis casos:] la lista de expedientes que sigues se guarda solo en tu navegador. Para mostrarte su último movimiento, tu navegador pide esos expedientes sin dejar sus números en el registro, como mucho cada tres horas, para avisarte si alguno se movió.
+      p El sitio no muestra publicidad. No recabamos a sabiendas datos de menores de edad.
+
+      h2 5. Proveedores
+      ul
+        li #[strong Google Analytics 4:] estadísticas de uso.
+        li #[strong Formularios de Google:] guarda las respuestas del formulario de opinión.
+
+      h2 6. Cookies y datos guardados en tu navegador
+      +tablaCaja('Cookies y datos guardados en tu navegador')
+        table.empresas-tabla
+          thead
+            tr
+              th Nombre
+              th Proveedor
+              th Finalidad
+              th Duración
+          tbody
+            tr
+              td #[code _ga], #[code _ga_C5TLEW76Y3]
+              td Google Analytics 4
+              td Estadísticas de uso
+              td 400 días (unos 13 meses)
+            tr
+              td #[code mis-expedientes] (guardado en tu navegador)
+              td Este sitio
+              td Tu lista de Mis casos
+              td Hasta que la borres
+            tr
+              td #[code boletin-casos-movidos] (guardado en tu navegador)
+              td Este sitio
+              td Fecha del último movimiento de tus casos, para avisarte cuando hay algo nuevo
+              td Hasta que la borres
+            tr
+              td #[code boletin-intencion], #[code boletin-intencion-mostrada], #[code boletin-intencion-fecha], #[code boletin-reofrecida], #[code boletin-entrevista] (guardado en tu navegador)
+              td Este sitio
+              td Recordar que respondiste o cerraste las preguntas del equipo, para no repetirlas
+              td Hasta que la borres
+            tr
+              td #[code boletin-instalar-no] (guardado en tu navegador)
+              td Este sitio
+              td Recordar que no quisiste instalar la app, para no ofrecerla de nuevo antes de 30 días
+              td Hasta que la borres
+            tr
+              td #[code pwa-abierta] (guardado mientras la app está abierta)
+              td Este sitio
+              td Contar una sola vez que abriste la app instalada
+              td Hasta que cierres la app
+            tr
+              td Caché de la app (si la instalas)
+              td Este sitio
+              td Ver Mis casos y las fichas que abriste sin conexión
+              td Hasta que desinstales la app
+      p No hay cookies de publicidad. Si borras los datos del sitio en tu navegador, pierdes tu lista de Mis casos.
+
+      h2 7. Conservación
+      ul
+        li Registros técnicos: 90 días.
+        li Opiniones: el tiempo necesario para atenderlas.
+        li Movimientos del boletín: mientras sigan siendo públicos en la fuente oficial, salvo que pidas quitarlos de este sitio y proceda.
+
+      h2 8. Tus derechos
+      p Puedes pedir acceso, rectificación, cancelación u oposición (derechos ARCO) sobre tus datos escribiendo a #[+correo()]. Incluye:
+      ol
+        li Tu nombre y un medio para responderte.
+        li Una identificación. Puedes tapar todo menos el nombre y la foto.
+        li El enlace al perfil o al expediente.
+        li Qué pides: corregir, quitar u oponerte.
+      p Te respondemos en un plazo máximo de 20 días hábiles. Si procede, lo aplicamos en los 15 días hábiles siguientes. Es gratis (arts. 31 y 34 de la #[a(href=LEY) Ley Federal de Protección de Datos Personales en Posesión de los Particulares]).
+      p Si no estás de acuerdo con nuestra respuesta, puedes iniciar un procedimiento de protección de derechos ante la Secretaría Anticorrupción y Buen Gobierno, que es la autoridad de esa ley.
+
+      h2#contacto(tabindex="-1") 9. Contacto
+      p Para cualquier duda sobre esta política, escribe a #[+correo()] o usa el #[a(href="/opinion") formulario de opinión].
+
+      p.nota Última revisión: 20 de noviembre de 2026.
+
+  +siteFooter()

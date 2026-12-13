@@ -5,7 +5,8 @@
   },
   "/buscar": {
     "viewType": "function",
-    "handler": "home"
+    "handler": "home",
+    "limite": "busqueda"
   },
   "/expediente/:idslug": {
     "viewType": "function",
@@ -13,7 +14,8 @@
   },
   "/expediente/:idslug/avisos": {
     "viewType": "function",
-    "handler": "avisosExpediente"
+    "handler": "avisosExpediente",
+    "limite": "busqueda"
   },
   "/juzgado/:slug": {
     "viewType": "function",
@@ -43,21 +45,34 @@
     "viewType": "function",
     "handler": "persona"
   },
-  "/mis-expedientes": {
+  "/mis-casos": {
     "viewType": "function",
     "handler": "misExpedientes"
   },
+  "/mis-expedientes": {
+    "viewType": "function",
+    "handler": "misExpedientesViejo"
+  },
   "/api/expedientes": {
     "viewType": "function",
-    "handler": "apiExpedientes"
+    "handler": "apiExpedientes",
+    "post": true,
+    "limite": "busqueda"
+  },
+  "/api/textos/:id": {
+    "viewType": "function",
+    "handler": "apiTextos",
+    "limite": "textos"
   },
   "/api/aviso/:id": {
     "viewType": "function",
-    "handler": "apiAviso"
+    "handler": "apiAviso",
+    "limite": "texto"
   },
   "/sentencia-publica/:id": {
     "viewType": "function",
-    "handler": "sentenciaPublica"
+    "handler": "sentenciaPublica",
+    "limite": "sivep"
   },
   "/alertas/ejemplo": {
     "viewType": "function",
@@ -100,7 +115,39 @@
     "viewType": "function",
     "handler": "sources"
   },
-  "/robots.txt": { "viewType": "function", "handler": "robots" },
+  "/metodologia": {
+    "viewType": "function",
+    "handler": "metodologia"
+  },
+  "/privacidad": {
+    "viewType": "function",
+    "handler": "privacidad"
+  },
+  "/manifest.webmanifest": {
+    "viewType": "function",
+    "handler": "manifest"
+  },
+  "/sw.js": {
+    "viewType": "function",
+    "handler": "serviceWorker"
+  },
+  "/robots.txt": {
+    "viewType": "function",
+    "handler": "robots"
+  },
+  "/sitemap.xml": {
+    "viewType": "function",
+    "handler": "sitemapIndice"
+  },
+  "/sitemaps/:archivo": {
+    "viewType": "function",
+    "handler": "sitemapArchivo"
+  },
+  "/csp-report": {
+    "viewType": "function",
+    "handler": "cspReporte",
+    "post": true
+  },
   "/health": {
     "viewType": "function",
     "handler": "health"

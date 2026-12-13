@@ -10,28 +10,51 @@ include mixins.pug
 - const seccion = esEmpresa ? ['Empresas', '/empresas'] : ['Personas', '/personas']
 - const base = `${seccion[1]}/${parte.slug}`
 - const titulo = esEmpresa ? `${parte.nombre}: juicios en la CDMX — ${siteTitle}` : `${parte.nombre} — ${siteTitle}`
-- const descripcion = esEmpresa ? `${num(parte.expedientes || 0)} expedientes y ${num(parte.avisos)} avisos de ${parte.nombre} en el Boletín Judicial de la Ciudad de México.` : null
+- const descripcion = esEmpresa ? `${num(parte.expedientes || 0)} expedientes y ${num(parte.avisos)} movimientos de ${parte.nombre} en el Boletín Judicial de la Ciudad de México.` : null
 +head(titulo, descripcion, !esEmpresa)
   +siteHeader(esEmpresa ? 'empresas' : 'personas')
   +breadcrumbs([[siteTitle, '/'], seccion, [parte.nombre]])
   main#contenido
 
     .container.empresa-view
+      p.nota.parte-clase= esEmpresa ? 'Empresa' : 'Persona'
       h1= parte.nombre
+
+      //- Resumen narrativo (lib/resumenes.js). En personas, el aviso de que
+      //- el nombre puede juntar a personas distintas va al principio si hay
+      //- más de 10 juicios y al final si hay menos.
+      if esEmpresa && resumen
+        section.resumen(aria-labelledby="titulo-resumen")
+          h2#titulo-resumen En resumen
+          +parrafosResumen(resumen)
+          +notaResumen()
+      if !esEmpresa && resumenPersona
+        section.resumen(aria-labelledby="titulo-resumen")
+          h2#titulo-resumen En resumen
+          if resumenPersona.aviso === 'antes'
+            p.aviso-homonimos #[strong= AVISO_HOMONIMOS]
+          +parrafosResumen(resumenPersona.parrafos)
+          if resumenPersona.aviso === 'despues'
+            p.aviso-homonimos #[strong= AVISO_HOMONIMOS]
+          +notaResumen()
 
       .stats-grid
         .stat
           strong= totalExpedientes == null ? `${num(expedientes.pagina * 50)}+` : num(totalExpedientes)
           span expedientes
-        .stat
-          strong= num(parte.avisos)
-          span avisos
-        .stat
-          strong= num(parte.como_actora)
-          span como actora
-        .stat
-          strong= num(parte.como_demandada)
-          span como demandada
+        //- Expedientes por rol, no movimientos. Sin el dato (persona con
+        //- demasiados movimientos para contarlos), no se muestran.
+        if parte.expActora != null
+          .stat
+            strong= num(parte.expActora)
+            span
+              +rolIcono('actora')
+              |  como actora
+          .stat
+            strong= num(parte.expDemandada)
+            span
+              +rolIcono('demandada')
+              |  como demandada
       if parte.primer_boletin
         p.nota
           | Del #{fechaLarga(parte.primer_boletin)} al #{fechaLarga(parte.ultimo_boletin)}.
@@ -46,10 +69,10 @@ include mixins.pug
         .acciones-pagina
           .exp-acciones-principales
             details.alerta-maqueta.alerta-empresa
-              summary(title="Te escribiríamos cuando esta empresa aparezca en un juicio nuevo. Todavía no funciona") Recibir avisos de nuevos juicios por correo
+              summary Recibir avisos de nuevos juicios por correo #[small (todavía no funciona)]
               p.nota Todavía no funciona. Estamos viendo cuánta gente lo quiere: abrir esto ya nos sirve para saberlo, y no guardamos ningún dato tuyo.
           .exp-acciones-secundarias
-            button.boton-copiar.boton-texto(type="button" data-copiar="url" data-accion="copiar_enlace" title="Copia la dirección de esta página para compartirla") Copiar enlace a esta página
+            button.boton-copiar.boton-texto(type="button" data-copiar="url" data-accion="copiar_enlace") Copiar enlace a esta página
             +enlaceTDV()
 
       if esEmpresa
@@ -57,26 +80,26 @@ include mixins.pug
 
       if chart || (tipos && tipos.length)
         +tarjeta('📊', 'Resumen')
-          - const pestanasResumen = [chart && { id: 'resumen-anios', titulo: 'Avisos en el tiempo' }, tipos && tipos.length && { id: 'resumen-tipos', titulo: 'Tipos de juicio' }].filter(Boolean)
+          - const pestanasResumen = [chart && { id: 'resumen-anios', titulo: 'Movimientos en el tiempo' }, tipos && tipos.length && { id: 'resumen-tipos', titulo: 'Tipos de juicio' }].filter(Boolean)
           +pestanas('resumen', pestanasResumen)
           if chart
             #resumen-anios(role="tabpanel" aria-labelledby="tab-resumen-anios")
               +graficoAnioMes(chart, chartMes, 'resumen-periodo')
-              p.nota Avisos publicados en el boletín en cada período.
+              p.nota Movimientos publicados en el boletín en cada período.
           if tipos && tipos.length
-            #resumen-tipos(role="tabpanel" aria-labelledby="tab-resumen-tipos" hidden=Boolean(chart))
+            #resumen-tipos.tabla-scroll(role="tabpanel" aria-labelledby="tab-resumen-tipos" hidden=Boolean(chart) tabindex="0")
               table.empresas-tabla
                 thead
                   tr
                     th Tipo de juicio
-                    th.num Avisos
+                    th.num Movimientos
                 tbody
                   each t in tipos
                     tr
                       td= t.tipo
                       td.num= num(t.n)
       else if !esEmpresa
-        p.nota Este nombre tiene demasiados avisos para resumirlos por año y tipo de juicio.
+        p.nota Este nombre tiene demasiados movimientos para resumirlos por año y tipo de juicio.
 
       +tarjeta('📁', 'Expedientes')
         p.nota
@@ -91,10 +114,15 @@ include mixins.pug
               +expedienteEmpresa(x)
         else
           if !expedientes.grupos.length
-            p Sin avisos encontrados.
+            p Sin juicios encontrados.
           #result-list
             each g in expedientes.grupos
               +resultCard(g, parte.nombre)
         +paginacion(expedientes.pagina, expedientes.paginas, n => `${base}?p=${n}`, expedientes.hayMas)
+
+      if esEmpresa
+        +reportarPerfil('Si un dato está mal o junta empresas distintas.')
+      else
+        +reportarPerfil('Si es tu nombre, si mezcla personas o si un dato está mal.')
 
   +siteFooter()

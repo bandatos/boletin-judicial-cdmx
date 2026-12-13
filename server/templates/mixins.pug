@@ -1,9 +1,11 @@
+include ayuda.pug
+
 //- Enlace a Todo Derecho Vecino, igual en todo el sitio. Es un asistente
 //- para problemas vecinales (ruido, antros, construcciones, uso de suelo),
-//- no para cualquier juicio: el texto y el título lo dicen.
+//- no para cualquier juicio: el texto y el globo lo dicen.
 mixin enlaceTDV(texto)
-  a(href=TDV_URL target="_blank" rel="noopener"
-    title="Todo Derecho Vecino, de Bandatos: describes tu problema vecinal (ruido, antros, construcciones, uso de suelo) y te propone una ruta para resolverlo. Gratis; la respuesta tarda de 30 a 60 segundos (otro sitio)")= texto || 'Orientación vecinal gratuita ↗'
+  +conAyuda('Todo Derecho Vecino, de Bandatos: describes tu problema vecinal (ruido, antros, construcciones, uso de suelo) y te propone una ruta para resolverlo. Gratis. La respuesta tarda de 30 a 60 segundos (otro sitio).')
+    a(href=TDV_URL target="_blank" rel="noopener")= texto || 'Orientación vecinal gratuita ↗'
 
 //- Etiqueta "vs" entre las partes, para distinguir dónde termina una y
 //- empieza la otra en nombres largos. El texto sigue siendo " vs. " para
@@ -19,35 +21,43 @@ mixin vs()
 mixin etiquetaAviso(a)
   if etiqueta(a)
     span.actuacion(class=actuacionClase(a))= etiqueta(a)
-  if a.descripcion && a.descripcion !== etiqueta(a)
+  - var descLimpia = limpiarDescripcion(a.descripcion, a)
+  - var conMarca = separarMarca(descLimpia)
+  if conMarca.texto && conMarca.texto !== etiqueta(a)
     = ' '
-    span.lt-desc= expandirAbreviaturas(a.descripcion)
+    span.lt-desc= expandirAbreviaturas(conMarca.texto)
+  if conMarca.marca
+    = ' '
+    +conAyuda('Letras que el boletín pone al final de la entrada. Todavía no sabemos qué significan.', { foco: true })
+      span.lt-marca (Marca: #{conMarca.marca})
   if acuerdosExtra(a)
     span.lt-extra= acuerdosExtra(a)
-  if a.cuaderno
-    span.lt-tipo= a.cuaderno
+  if a.cuaderno && a.cuaderno !== conMarca.texto
+    span.lt-tipo= limpiarCuaderno(a.cuaderno)
 
 //- Marca de que el expediente ya tiene sentencia definitiva, para listas.
 //- La fecha va dentro de la etiqueta: es la del boletín que publicó el
 //- aviso de sentencia.
 mixin marcaSentencia(fechaIso)
   span.marca-sentencia
-    span.actuacion.act-sentencia(title=fechaIso ? `Sentencia publicada en el boletín del ${fechaMedia(fechaIso)}` : null)
-      | Sentencia
-      if fechaIso
-        |  #{fechaCorta(fechaIso).replace('.', '')}
+    if fechaIso
+      +conAyuda(`Sentencia publicada en el boletín del ${fechaMedia(fechaIso)}`, { foco: true })
+        span.actuacion.act-sentencia
+          | Sentencia #{fechaCorta(fechaIso).replace('.', '')}
+    else
+      span.actuacion.act-sentencia Sentencia
 
 //- Línea de tiempo de avisos: un punto por aviso, del más reciente al más
 //- viejo. La usan la ficha y el despliegue de avisos de las listas
 //- (/expediente/:id/avisos). tipoFicha: el tipo de juicio del expediente,
 //- para mostrar el de cada aviso solo si es otro.
-mixin lineaTiempo(avisos, tipoFicha)
+mixin lineaTiempo(avisos, tipoFicha, actoraFicha)
   ol.linea-tiempo
     each a in avisos
-      li(class=`lt-${actuacionClase(a).replace('act-', '')}`)
+      li(id=`aviso-${a.id}` class=`lt-${actuacionClase(a).replace('act-', '')}`)
         .lt-fecha
           if a.fecha_iso
-            a(href=`/fecha/${a.fecha_iso}` title=`Todo lo que publicó el Boletín Judicial el ${fechaMedia(a.fecha_iso)}`)
+            a(href=`/fecha/${a.fecha_iso}`)
               time(datetime=a.fecha_iso)= fechaCorta(a.fecha_iso)
           else
             = a.fecha || '—'
@@ -55,6 +65,8 @@ mixin lineaTiempo(avisos, tipoFicha)
           +etiquetaAviso(a)
           if (a.tipo_juicio_norm || a.tipo_juicio) && (a.tipo_juicio_norm || a.tipo_juicio) !== tipoFicha
             span.lt-tipo= a.tipo_juicio
+          if a.otroNombre
+            span.lt-otro-nombre= `A nombre de ${nombreParte(a.actora)}`
         .lt-links
           if a.sentencia_publica
             +sentenciaLink(a, 'Ver sentencia')
@@ -73,57 +85,69 @@ mixin lineaTiempo(avisos, tipoFicha)
 //- contados son los que coinciden con lo buscado, no todos los del
 //- expediente. La misma tarjeta en búsqueda, juzgado, persona y empresa.
 mixin expedienteItem(x)
+  //- Rediseño 2026-11: la tarjeta se ordena para reconocer el caso propio.
+  //- Primero las partes (el bloque), después en una línea juzgado, tipo y
+  //- número, el último movimiento y Guardar. Toda la tarjeta lleva a la
+  //- ficha: el enlace del número se estira sobre ella (CSS .exp-item-num).
+  - const hasta = x.ultimo && x.ultimo.fecha_iso ? fechaCorta(x.ultimo.fecha_iso) : null
   article.exp-item
-    header
-      a.exp-item-num(href=x.href title=tituloFicha(x.expediente) data-accion="abrir_expediente") Exp. #{x.expediente || '—'}
-      if x.tipo
-        span.exp-item-tipo= x.tipo
-      span.exp-item-organo
-        = x.organo || '—'
-        if secretariaCorta(x.secretaria)
-          |  · #{secretariaCorta(x.secretaria)}
-      if x.sentencia
-        +marcaSentencia(x.sentencia)
     if block
       .exp-item-partes
         block
-    //- Cuántos avisos y hasta cuándo, y la ficha para el detalle. La línea
-    //- de tiempo y los boletines están en la ficha. En la búsqueda los
-    //- avisos son los que coinciden con lo buscado ("encontrados").
-    - const hasta = x.ultimo && x.ultimo.fecha_iso ? fechaMedia(x.ultimo.fecha_iso) : '—'
-    - const enc = x.encontrados ? (x.avisos === 1 ? ' encontrado' : ' encontrados') : ''
-    p.exp-item-meta
-      if x.avisos === 1
-        | 1 aviso#{enc}, del #{hasta}
-      else
-        | #{num(x.avisos)} avisos#{enc} hasta el #{hasta}
-      |  · 
-      a(href=x.href title=tituloFicha(x.expediente) data-accion="ver_detalles") Ver detalles
+    p.exp-item-id
+      span.exp-item-organo
+        = nombreOrgano(x.organo) || '—'
+        if secretariaCorta(x.secretaria)
+          |  · #{secretariaCorta(x.secretaria)}
+      if x.tipo
+        span.exp-item-tipo= x.tipo
+      a.exp-item-num(href=x.href data-accion="abrir_expediente") Exp. #{x.expediente || '—'}
+    p.exp-item-ultimo
+      if hasta
+        span.exp-item-ultimo-fecha Último movimiento: #[time(datetime=x.ultimo.fecha_iso)= hasta]
+        if x.ultimo && etiqueta(x.ultimo)
+          = ' '
+          span.actuacion(class=actuacionClase(x.ultimo))= etiqueta(x.ultimo)
+      if x.sentencia
+        = ' '
+        +marcaSentencia(x.sentencia)
+    .exp-item-pie
+      if x.id
+        button.boton-guardar.boton-guardar-chico(type="button" hidden
+          data-id=x.id data-titulo=x.titulo || '' data-expediente=x.expediente || ''
+          data-organo=x.organo || '' data-ultima=(x.ultimo && x.ultimo.fecha_iso) || ''
+          aria-pressed="false") Guardar
 
 mixin resultCard(g, buscado)
   - const avisosOrden = g.avisos.slice().sort((x, y) => String(y.fecha_iso || '').localeCompare(String(x.fecha_iso || '')) || y.id - x.id)
   - const sentCard = avisosOrden.find(esSentenciaFinal)
-  +expedienteItem({ id: g.id, href: expedienteHref(g), expediente: g.expediente, tipo: g.tipo_juicio_norm || g.tipo_juicio, organo: g.sala || g.juzgado, secretaria: g.secretaria, avisos: g.avisos.length, encontrados: true, ultimo: avisosOrden[0] || g, sentencia: sentCard && sentCard.fecha_iso })
+  +expedienteItem({ id: g.id, titulo: g.demandada ? `${nombreParte(g.actora)} vs. ${nombreParte(g.demandada)}` : nombreParte(g.actora), href: expedienteHref(g), expediente: g.expediente, tipo: g.tipo_juicio_norm || g.tipo_juicio, organo: g.sala || g.juzgado, secretaria: g.secretaria, avisos: g.avisos.length, encontrados: true, ultimo: avisosOrden[0] || g, sentencia: sentCard && sentCard.fecha_iso })
     if g.demandada
-      b!= resaltar(g.actora, buscado)
+      b!= resaltar(nombreParte(g.actora), buscado)
       +vs()
-      b!= resaltar(g.demandada, buscado)
+      b!= resaltar(nombreParte(g.demandada), buscado)
     else
-      b!= resaltar(g.actora, buscado)
+      b!= resaltar(nombreParte(g.actora), buscado)
 
 //- Link al PDF del boletín en la página del aviso. behavior.js lo abre en el
 //- panel lateral; con Ctrl o clic del medio sigue siendo un link común.
 mixin pdfLink(r, texto)
+  +conAyuda(`Abre el Boletín Judicial${r.fecha_iso ? ` del ${fechaMedia(r.fecha_iso)}` : ''}${r.pagina ? `, página ${r.pagina}` : ''} (PDF oficial del Poder Judicial)`)
+    +pdfLinkSolo(r, texto)
+
+mixin pdfLinkSolo(r, texto)
   a.ver-pdf(href=pdfHref(r) target="_blank" rel="noopener"
-    title=`Abre el Boletín Judicial${r.fecha_iso ? ` del ${fechaMedia(r.fecha_iso)}` : ''}${r.pagina ? `, página ${r.pagina}` : ''} (PDF oficial del Poder Judicial)`
-    data-pdf=r.pdf_url data-pagina=r.pagina || ''
+    data-pdf=r.pdf_url data-pagina=r.pagina || '' data-fecha=r.fecha_iso || ''
     data-titulo=['Boletín', r.fecha_iso && fechaCorta(r.fecha_iso), r.pagina && `p. ${r.pagina}`].filter(Boolean).join(' · '))= texto
 
 //- Versión pública de la sentencia (SIVEP), en el mismo panel que el
 //- boletín. /sentencia-publica/:id redirige a la URL vigente del PDF.
 mixin sentenciaLink(a, texto, clase)
+  +conAyuda('Abre la versión pública de la sentencia: una copia sin nombres que publica el Poder Judicial (PDF)')
+    +sentenciaLinkSolo(a, texto, clase)
+
+mixin sentenciaLinkSolo(a, texto, clase)
   a.ver-pdf(class=clase href=`/sentencia-publica/${a.id}` target="_blank" rel="noopener nofollow"
-    title="Abre la versión pública de la sentencia: una copia sin nombres que publica el Poder Judicial (PDF)"
     data-pdf=`/sentencia-publica/${a.id}` data-pagina="" data-tipo="sentencia"
     data-titulo=['Sentencia (versión pública)', a.fecha_iso && fechaCorta(a.fecha_iso)].filter(Boolean).join(' · '))= texto
 
@@ -137,10 +161,10 @@ mixin avisosDia(rows)
         li.secretaria= r.secretaria
       li
         div
-          b= r.actora
+          b= nombreParte(r.actora)
           if r.demandada
             +vs()
-            | #{r.demandada}
+            | #{nombreParte(r.demandada)}
         .aviso-meta
           = [r.tipo_juicio, r.expediente && `Exp. ${r.expediente}`].filter(Boolean).join(' · ')
           = ' · '
@@ -195,12 +219,30 @@ mixin graficoAnios(chart, titulo)
     - const porAnioResumen = new Map()
     - for (const y of chart.years) { const a = String(y.anio).slice(0, 4); porAnioResumen.set(a, (porAnioResumen.get(a) || 0) + y.total) }
     - const resumenChart = [...porAnioResumen].map(([a, n]) => `${a}: ${num(n)}`).join('; ')
-    .chart(class=chart.porMes ? 'chart-mensual' : null role="img" aria-label=`${titulo || (chart.porMes ? 'Avisos por mes' : 'Avisos por año')}. Total por año: ${resumenChart}.`)
-      each y in chart.years
-        .chart-col(style=`height:${(y.total / chart.maxTotal) * 100}%` data-valor=`${y.titulo || y.anio}: ${num(y.total)} avisos` aria-hidden="true")
-          each seg, i in y.segments
-            if seg.n
-              .chart-col-segment(style=`height:${(seg.n / y.total) * 100}%;background:${chart.colors[i]}`)
+    //- El valor de cada barra va en un globo (+abAyuda, como en Sociedad), que
+    //- se abre al pasar el mouse, al tocar y, en el gráfico por año, con Tab.
+    //- Por mes son 120 barras: no entran en el orden de tabulación y el
+    //- lector de pantalla usa el resumen por año del gráfico.
+    - const nombreChart = titulo || (chart.porMes ? 'Movimientos por mes' : 'Movimientos por año')
+    if chart.porMes
+      .chart.chart-mensual(role="img" aria-label=`${nombreChart}. Total por año: ${resumenChart}.`)
+        each y in chart.years
+          .chart-col.ab-ayuda(style=`height:${(y.total / chart.maxTotal) * 100}%` data-ab-ayuda data-ab-pos="arriba" aria-hidden="true")
+            each seg, i in y.segments
+              if seg.n
+                .chart-col-segment(style=`height:${(seg.n / y.total) * 100}%;background:${chart.colors[i]}`)
+            span.ab-ayuda__globo
+              span.ab-ayuda__texto= `${y.titulo || y.anio}: ${num(y.total)} movimientos`
+    else
+      .chart(role="group" aria-label=nombreChart)
+        each y in chart.years
+          - const valorBarra = `${y.titulo || y.anio}: ${num(y.total)} movimientos`
+          .chart-col.ab-ayuda(style=`height:${(y.total / chart.maxTotal) * 100}%` role="img" aria-label=valorBarra tabindex="0" data-ab-ayuda data-ab-pos="arriba")
+            each seg, i in y.segments
+              if seg.n
+                .chart-col-segment(style=`height:${(seg.n / y.total) * 100}%;background:${chart.colors[i]}`)
+            span.ab-ayuda__globo(aria-hidden="true")
+              span.ab-ayuda__texto= valorBarra
     .chart-labels(class=chart.porMes ? 'chart-mensual' : null aria-hidden="true")
       each y in chart.years
         .chart-col-label= y.etiqueta != null ? y.etiqueta : y.anio
@@ -225,22 +267,30 @@ mixin graficoAnioMes(anual, mensual, id, titulo)
   else
     +graficoAnios(anual, titulo)
 
-//- Tiempo hasta sentencia por año: mediana y rango intercuartil.
+//- Caja de una tabla que puede ser más ancha que la pantalla: se desplaza
+//- sola, y con tabindex, role y nombre se puede desplazar con el teclado y el
+//- lector de pantalla la anuncia (como +abTabla de abrimos-web-modules).
+mixin tablaCaja(etiqueta)
+  .tabla-scroll(tabindex="0" role="region" aria-label=etiqueta)
+    block
+
+//- Del primer aviso a la sentencia, por año: mediana y rango intercuartil.
 mixin tablaDuracion(filas)
-  table.empresas-tabla
-    thead
-      tr
-        th Año de la sentencia
-        th.num Expedientes
-        th.num Mediana
-        th.num La mitad entre
-    tbody
-      each d in filas.slice().reverse()
+  +tablaCaja('Del primer aviso a la sentencia, por año')
+    table.empresas-tabla
+      thead
         tr
-          td= d.anio
-          td.num= num(d.n)
-          td.num= dias(d.mediana)
-          td.num= `${dias(d.p25)} y ${dias(d.p75)}`
+          th Año de la sentencia
+          th.num Expedientes
+          th.num Mediana
+          th.num La mitad entre
+      tbody
+        each d in filas.slice().reverse()
+          tr
+            td= d.anio
+            td.num= num(d.n)
+            td.num= dias(d.mediana)
+            td.num= `${dias(d.p25)} y ${dias(d.p75)}`
 
 //- Tarjeta: título con ícono, contenido (block) y link a la sección.
 mixin tarjeta(icono, titulo, verTodos, verTodosTexto)
@@ -263,7 +313,9 @@ mixin pestanas(grupo, pestanas, clase)
 //- Expediente de una empresa: la otra parte solo como empresas o "persona(s)
 //- física(s)" (estas páginas se indexan y no nombran personas).
 mixin expedienteEmpresa(x)
-  +expedienteItem({ id: x.ultimo_id, href: expedienteHref({ id: x.ultimo_id, expediente: x.expediente }), expediente: x.expediente, tipo: x.tipo_juicio, organo: x.organo, secretaria: x.secretaria, avisos: x.avisos, ultimo: x, sentencia: x.sentencia && x.sentencia.fecha_iso })
+  +expedienteItem({ id: x.ultimo_id, titulo: `Expediente ${x.expediente}`, href: expedienteHref({ id: x.ultimo_id, expediente: x.expediente }), expediente: x.expediente, tipo: x.tipo_juicio, organo: x.organo, secretaria: x.secretaria, avisos: x.avisos, ultimo: x, sentencia: x.sentencia && x.sentencia.fecha_iso })
+    +rolIcono(x.rol === 'actora' ? 'actora' : 'demandada')
+    = ' '
     b= x.rol === 'actora' ? 'Actora' : 'Demandada'
     = x.rol === 'actora' ? ', contra ' : ', demandada por '
     if x.contraEmpresas.length
@@ -271,13 +323,13 @@ mixin expedienteEmpresa(x)
         if i
           | ,
           = ' '
-        a(href=`/empresas/${c.slug}` title=`Todos los juicios de ${c.nombre} en el boletín`)= c.nombre
+        a(href=`/empresas/${c.slug}`)= c.nombre
       if x.contraPersonas
         |  y persona(s) física(s)
     else if x.contraPersonas
       | persona(s) física(s)
     else
-      | (sin contraparte en el aviso)
+      | (sin contraparte en el boletín)
 
 //- Pregunta de intención, una vez por navegador: se muestra por CSS según
 //- la clase que pone head.pug antes de pintar, y behavior.js maneja las
@@ -301,7 +353,7 @@ mixin preguntaIntencion(lugar)
           button(type="button" data-valor=o[0])= o[1]
     .intencion-gracias(hidden)
       h2 ¡Gracias! ¿Nos cuentas más sobre tu experiencia?
-      p.nota Nos ayuda a seguir mejorando la plataforma. Es anónimo y puedes llenar uno solo de los campos.
+      p.nota Nos ayuda a seguir mejorando la plataforma. Es anónimo y basta con un toque.
       +formOpinion('pregunta', { conNo: true })
   section#reoferta.intencion.reoferta(aria-labelledby="reoferta-titulo")
     button.intencion-cerrar(type="button" aria-label="Cerrar") ✕

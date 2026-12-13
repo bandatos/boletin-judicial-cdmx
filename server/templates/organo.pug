@@ -9,22 +9,22 @@ include _metodo.pug
 - const listado = esSala ? ['Salas', '/salas'] : ['Juzgados', '/juzgados']
 - const a = o.actual
 - const ref = o.referencia
-+head(`${o.nombre}: desempeño, ${siteTitle}`, `Sentencias, expedientes con movimiento, tiempo hasta sentencia y demora de publicación de ${o.nombre}, según el Boletín Judicial de la Ciudad de México.`)
++head(`${nombreOrgano(o.nombre)}: desempeño, ${siteTitle}`, `Sentencias, expedientes con movimiento y tiempo del primer movimiento a la sentencia de ${nombreOrgano(o.nombre)}, según el Boletín Judicial de la Ciudad de México.`)
   +siteHeader('desempeno')
-  +breadcrumbs([[siteTitle, '/'], listado, [o.nombre]])
+  +breadcrumbs([[siteTitle, '/'], listado, [nombreOrgano(o.nombre)]])
   main#contenido
     .container.estadisticas-view
       p.sobretitulo= o.materia
-      h1= o.nombre
+      h1= nombreOrgano(o.nombre)
       //- Acciones, en dos niveles como en la ficha del expediente.
       .acciones-pagina
         if !esSala
           .exp-acciones-principales
-            a.boton-borde.boton-principal(href=juzgadoHref(o.nombre) data-accion="ver_expedientes_juzgado" title=`Buscar entre los expedientes de ${o.nombre}`) Ver los expedientes de este juzgado
+            a.boton-borde.boton-principal(href=juzgadoHref(o.nombre) data-accion="ver_expedientes_juzgado") Ver los expedientes de este juzgado
         .exp-acciones-secundarias
           if datosHasta
-            a(href=`/fecha/${datosHasta}?organo=${slugify(o.nombre)}` data-accion="ultimo_boletin" title=`Lo que publicó ${o.nombre} en el boletín del ${fechaMedia(datosHasta)}`) Lo publicado en el último boletín
-          button.boton-copiar.boton-texto(type="button" data-copiar="url" data-accion="copiar_enlace" title="Copia la dirección de esta página para compartirla") Copiar enlace a esta página
+            a(href=`/fecha/${datosHasta}?organo=${slugify(o.nombre)}` data-accion="ultimo_boletin") Lo publicado en el último boletín
+          button.boton-copiar.boton-texto(type="button" data-copiar="url" data-accion="copiar_enlace") Copiar enlace a esta página
 
       if a
         h2.subtitulo Últimos 12 meses (#{o.ventana})
@@ -39,31 +39,26 @@ include _metodo.pug
             span expedientes con movimiento por mes
           .stat
             strong= dias(a.mediana)
-            span tiempo hasta sentencia (#{o.anioDuracion})
+            span del primer movimiento a la sentencia (#{o.anioDuracion})
             if ref.duracion != null
               small Mediana de la materia: #{dias(ref.duracion)}
-          .stat
-            strong= diasDecimal(a.demora)
-            span demora de publicación
-            if ref.demora != null
-              small Mediana de la materia: #{diasDecimal(ref.demora)}
         if o.puesto
           p.nota Puesto #{o.puesto} de #{ref.organos} en sentencias entre los órganos de su materia. #[a(href=listado[1]) Ver la comparación completa].
       else
-        p.nota Sin suficientes avisos en los últimos 12 meses para compararlo.
+        p.nota Sin suficientes movimientos en los últimos 12 meses para compararlo.
 
       +tarjeta('📊', 'Lo que publicó')
         +graficoAnioMes(o.chartAnio, o.chartMes, 'actividad')
-        p.nota Avisos publicados en el boletín según qué contienen. Desde #{o.primerMes ? o.primerMes.slice(0, 4) : '2016'}.
+        p.nota Movimientos publicados en el boletín según qué contienen. Desde #{o.primerMes ? o.primerMes.slice(0, 4) : '2016'}.
 
       if o.duracion.length
-        +tarjeta('⏱️', 'Tiempo hasta sentencia')
+        +tarjeta('⏱️', 'Del primer movimiento a la sentencia')
           +tablaDuracion(o.duracion)
-          p.nota Desde el primer aviso publicado del expediente hasta su primera sentencia definitiva. Solo años con al menos 20 sentencias.
+          +notaDuracion()
 
       if o.ponencias && o.ponencias.filas.length
         +tarjeta('⚖️', 'Sentencias por ponencia')
-          .tabla-scroll
+          +tablaCaja('Sentencias por ponencia')
             table.empresas-tabla
               thead
                 tr
@@ -80,19 +75,20 @@ include _metodo.pug
 
       if o.tipos.length
         +tarjeta('📁', 'Tipos de juicio')
-          table.empresas-tabla
-            thead
-              tr
-                th Tipo de juicio
-                th.num Avisos
-            tbody
-              each t in o.tipos
+          +tablaCaja('Tipos de juicio')
+            table.empresas-tabla
+              thead
                 tr
-                  td
-                    a(href=tipoHref(t.tipo))= t.tipo
-                  td.num= num(t.avisos)
+                  th Tipo de juicio
+                  th.num Movimientos
+              tbody
+                each t in o.tipos
+                  tr
+                    td
+                      a(href=tipoHref(t.tipo))= t.tipo
+                    td.num= num(t.avisos)
           p.nota Desde el primer boletín disponible.
 
-      +notaMetodo(o.ventana, o.anioDuracion)
+      +notaMetodo(o.ventana, o.anioDuracion, o.demora)
 
   +siteFooter()

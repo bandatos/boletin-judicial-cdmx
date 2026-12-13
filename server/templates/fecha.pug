@@ -27,7 +27,7 @@ include mixins.pug
         else
           span.cal-nav-btn.disabled ›
 
-      p.nota El número de cada día es la cantidad de avisos publicados ese día.
+      p.nota El número de cada día es la cantidad de movimientos publicados ese día.
       .cal-grid
         each d in ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom']
           .cal-dow= d
@@ -36,11 +36,16 @@ include mixins.pug
             if !c
               .cal-day.empty
             else if c.n
-              a.cal-day(href=`/fecha/${c.iso}` class=(c.iso === iso ? 'selected' : '') title=`${num(c.n)} avisos`)
+              //- El número de movimientos del día en un globo (era un title), y
+              //- para el lector de pantalla dentro del enlace.
+              a.cal-day.ab-ayuda(href=`/fecha/${c.iso}` class=(c.iso === iso ? 'selected' : '') data-ab-ayuda data-ab-pos="arriba")
                 = c.dia
+                span.visualmente-oculto= `, ${num(c.n)} movimientos`
+                span.ab-ayuda__globo(aria-hidden="true")
+                  span.ab-ayuda__texto= `${num(c.n)} movimientos`
                 span.cal-day-n
                 = num(c.n)
-                span.visualmente-oculto  avisos
+                span.visualmente-oculto  movimientos
             else
               .cal-day= c.dia
 
@@ -55,7 +60,7 @@ include mixins.pug
       else
         .boletin-head
           h2= fechaLarga(iso)
-          span #{num(dia.total)} avisos · #{num(dia.grupos.length)} juzgados y salas
+          span #{num(dia.total)} movimientos · #{num(dia.grupos.length)} juzgados y salas
           each b in dia.boletines
             if b.pdf_url
               +pdfLink({ pdf_url: b.pdf_url, fecha_iso: iso }, 'Ver boletín')
@@ -69,7 +74,7 @@ include mixins.pug
         if organo || q
           p.active-filter
             if q
-              | #{num(coincidencias)} avisos con “#{q}”
+              | #{num(coincidencias)} movimientos con “#{q}”
             if organo && grupos.length
               | #{q ? ' en ' : ''}#{grupos[0].nombre}
             a(href=`/fecha/${iso}`) Quitar filtro
@@ -80,16 +85,16 @@ include mixins.pug
           each g in grupos
             section.grupo
               h3
-                a(href=`/fecha/${iso}?organo=${g.slug}`)= g.nombre
+                a(href=`/fecha/${iso}?organo=${g.slug}`)= nombreOrgano(g.nombre)
                 span.grupo-n= num(g.total || g.rows.length)
               +avisosDia(g.rows)
           if !grupos.length
-            p Sin avisos que coincidan.
+            p Sin movimientos que coincidan.
         else
           ul.organos
             each g in grupos
               li
-                a(href=`/fecha/${iso}?organo=${g.slug}`)= g.nombre
+                a(href=`/fecha/${iso}?organo=${g.slug}`)= nombreOrgano(g.nombre)
                 span.grupo-n= num(g.rows.length)
 
   +siteFooter()

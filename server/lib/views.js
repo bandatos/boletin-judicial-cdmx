@@ -10,8 +10,14 @@ const { getBoletinText, findExcerpt, marcaDe } = require('./raw-text');
 const fechas = require('./fechas');
 const { getNovedades } = require('./novedades');
 const opiniones = require('./opinion');
-const { actuacion, actuacionClase, acuerdosExtra, esSentenciaFinal, etiqueta, expandirAbreviaturas, secretariaCorta } = require('./actuaciones');
+const sitemap = require('./sitemap');
+const registro = require('./registro');
+const { trimUrl } = require('./event-logs');
+const { actuacion, actuacionClase, acuerdosExtra, esSentenciaFinal, etiqueta, expandirAbreviaturas, secretariaCorta, limpiarDescripcion, separarMarca, nombreOrgano, nombreParte, limpiarCuaderno } = require('./actuaciones');
 const sivep = require('./sivep');
+const resumenes = require('./resumenes');
+const ocultar = require('./ocultar');
+const { icono } = require('./iconos');
 
 const TEMPLATES_DIR = path.join(__dirname, '..', 'templates');
 const isDev = process.env.NODE_ENV !== 'production';
@@ -115,6 +121,9 @@ const pugLocals = {
     'a partir del Boletín Judicial del Poder Judicial de la CDMX.',
   // Google Analytics: el ID de la propiedad (público) solo en producción, así
   // los tests y el desarrollo local no mandan visitas. GA_ID lo pisa.
+  // Correo de datos personales: se escribe solo con el mixin correo
+  // (chrome.pug), nunca tal cual en el HTML.
+  CORREO_DPO: 'dpo@abrimos.info',
   gaId: process.env.GA_ID || (process.env.NODE_ENV === 'production' ? 'G-C5TLEW76Y3' : ''),
   asset,
   resaltar,
@@ -125,7 +134,7 @@ const pugLocals = {
   fechaCorta: fechas.fechaCorta,
   fechaLarga: fechas.fechaLarga,
   fechaMedia: fechas.fechaMedia,
-  tituloFicha: exp => `Abre la ficha del expediente ${exp || ''}: todos sus avisos, la sentencia si la hay y qué hacer con el número`,
+  tituloFicha: exp => `Abre la ficha del expediente ${exp || ''}: todos sus movimientos, la sentencia si la hay y qué hacer con el número`,
   // Link al PDF del boletín en la página del aviso (#page=N lo entienden
   // los visores de Chrome y Firefox).
   pdfHref: r => (r.pagina ? `${r.pdf_url}#page=${r.pagina}` : r.pdf_url),
@@ -137,6 +146,12 @@ const pugLocals = {
   etiqueta,
   expandirAbreviaturas,
   secretariaCorta,
+  limpiarDescripcion,
+  separarMarca,
+  limpiarCuaderno,
+  icono,
+  nombreOrgano,
+  nombreParte,
   dias: d => (d == null ? '—' : `${num(Math.round(d))} día${Math.round(d) === 1 ? '' : 's'}`),
   // Demora de publicación: con un decimal (casi todas rondan 1 a 3 días).
   diasDecimal: d => (d == null ? '—' : `${new Intl.NumberFormat('es-MX', { maximumFractionDigits: 1 }).format(d)} días`),
@@ -162,6 +177,30 @@ function canonical(req) {
   return SITE_URL + url.pathname + (Number.isInteger(pagina) && pagina > 1 ? `?p=${pagina}` : '');
 }
 
+// Commit del código que corre, para el pie. En la imagen lo pasa Coolify
+// como SOURCE_COMMIT (Dockerfile). En desarrollo se lee de git.
+const REPO_URL = 'https://github.com/bandatos/boletin-judicial-cdmx';
+const COMMIT = (() => {
+  const env = (process.env.SOURCE_COMMIT || '').trim();
+  if (/^[0-9a-f]{7,40}$/i.test(env)) return env;
+  try {
+    return require('child_process').execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: __dirname, stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000,
+    }).toString().trim();
+  } catch { return null; }
+})();
+
+function versionSitio() {
+  let base = {};
+  try { base = db.getMetaBase(); } catch { /* sin base */ }
+  return {
+    commit: COMMIT ? COMMIT.slice(0, 7) : null,
+    commitUrl: COMMIT ? `${REPO_URL}/commit/${COMMIT}` : null,
+    base: base.commit || null,
+    baseFecha: base.built_at ? base.built_at.slice(0, 10) : null,
+  };
+}
+
 function renderTemplate(name, locals) {
   const fn = compile(name);
   let datosHasta = null;
@@ -171,7 +210,7 @@ function renderTemplate(name, locals) {
     hayEstadisticas = db.hayEstadisticas();
   } catch { /* sin base (404 de arranque): sin fecha ni menú de estadísticas */ }
   const canonicalUrl = name === '404' ? null : canonical(locals && locals.req);
-  return fn({ ...pugLocals, css: cssInline(), datosHasta, hayEstadisticas, canonicalUrl, ...locals });
+  return fn({ ...pugLocals, css: cssInline(), datosHasta, hayEstadisticas, canonicalUrl, version: versionSitio(), ...locals });
 }
 
 // Con una sola palabra que aparece en más avisos que esto, se sugiere acotar.
@@ -202,7 +241,7 @@ function buscar(req, { juzgado, formAction, heading } = {}) {
     hrefPagina: n => `${formAction || '/buscar'}?${new URLSearchParams({ ...params, p: n })}`,
     formAction: formAction || '/buscar',
     heading: heading || null,
-    candidatos: db.CANDIDATOS, porPagina: db.EXPEDIENTES_POR_PAGINA,
+    candidatos: db.CANDIDATOS, porPagina: db.RESULTADOS_POR_PAGINA,
   });
 }
 
@@ -243,10 +282,11 @@ function expediente(req, params) {
   }
 
   const empresasDelCaso = db.getEmpresasDeEntradas(data.avisos.map(a => a.id));
+  const resumen = resumenes.resumenExpediente(data, db.getUltimaFecha());
 
   return {
     status: 200,
-    html: renderTemplate('expediente', { req, expediente: data, empresasDelCaso }),
+    html: renderTemplate('expediente', { req, expediente: data, empresasDelCaso, resumen }),
   };
 }
 
@@ -365,9 +405,9 @@ function portada(req) {
 // formato que db.getYearChart() para usar el mixin graficoAnios.
 function chartPorAnio(porAnio) {
   const years = porAnio.map(r => ({
-    anio: Number(r.anio), total: r.n, segments: [{ bucket: 'Avisos', n: r.n }],
+    anio: Number(r.anio), total: r.n, segments: [{ bucket: 'Movimientos', n: r.n }],
   }));
-  return { buckets: ['Avisos'], colors: [db.CHART_COLORS[0]], years, maxTotal: Math.max(1, ...years.map(y => y.total)) };
+  return { buckets: ['Movimientos'], colors: [db.CHART_COLORS[0]], years, maxTotal: Math.max(1, ...years.map(y => y.total)) };
 }
 
 // Serie mensual de una parte (una sola serie, "Avisos").
@@ -408,6 +448,7 @@ function empresa(req, params) {
       chart: e.porAnio.length > 1 ? chartPorAnio(e.porAnio) : null,
       chartMes: chartPorMes(e.porMes),
       tipos: e.tipos,
+      resumen: exp.pagina === 1 ? resumenes.resumenEmpresa(e) : null,
       expedientes: { filas: exp.rows, pagina: exp.pagina, paginas: exp.paginas, hayMas: exp.pagina < exp.paginas },
     }),
   };
@@ -421,7 +462,9 @@ function personas(req) {
 }
 
 function persona(req, params) {
-  const p = db.hayPersonas() ? db.getPersona(params.slug) : null;
+  // /personas/oculta-<hash>: perfil de alguien que pidió no aparecer.
+  const slug = ocultar.slugReal(params.slug) || params.slug;
+  const p = db.hayPersonas() ? db.getPersona(slug) : null;
   if (!p) return { status: 404, html: renderTemplate('404', { req }) };
   const res = db.getExpedientesPersona(p, req.query.p);
   const resumen = res.todos ? resumirAvisos(res.todos) : null;
@@ -433,6 +476,8 @@ function persona(req, params) {
       chart: resumen && resumen.porAnio.length > 1 ? chartPorAnio(resumen.porAnio) : null,
       chartMes: resumen ? chartPorMes(resumen.porMes) : null,
       tipos: resumen ? resumen.tipos : null,
+      resumenPersona: res.pagina === 1 ? resumenes.resumenPersona(res, db.getUltimaFecha()) : null,
+      AVISO_HOMONIMOS: resumenes.AVISO_HOMONIMOS,
       expedientes: {
         grupos: res.grupos, pagina: res.pagina, hayMas: res.hayMas,
         paginas: res.totalExpedientes == null ? null : Math.max(1, Math.ceil(res.totalExpedientes / db.EXPEDIENTES_POR_PAGINA)),
@@ -479,8 +524,17 @@ function misExpedientes(req) {
   return { status: 200, html: renderTemplate('mis-expedientes', { req, max: db.MAX_MIS_EXPEDIENTES }) };
 }
 
+// La dirección vieja sigue funcionando (enlaces guardados, ChatGPT).
+function misExpedientesViejo() {
+  return { status: 301, headers: { Location: '/mis-casos' }, html: '' };
+}
+
+// Los ids van en el cuerpo del POST, no en la URL: así no quedan en el
+// registro del servidor (logger.js guarda la URL) ni en cachés intermedias.
+// GET con ?ids= sigue andando para versiones viejas de behavior.js.
 function apiExpedientes(req) {
-  const ids = String(req.query.ids || '').split(',').map(x => parseInt(x, 10))
+  const fuente = req.method === 'POST' ? (req.body || {}) : req.query;
+  const ids = String(fuente.ids || '').split(',').map(x => parseInt(x, 10))
     .filter(n => Number.isInteger(n) && n > 0).slice(0, db.MAX_MIS_EXPEDIENTES);
   const filas = db.getResumenExpedientes(ids).map(r => (r.encontrado ? { ...r, href: expedienteHref({ id: r.id, actora: r.titulo, expediente: r.expediente }) } : r));
   return {
@@ -520,7 +574,7 @@ function apiAviso(req, params) {
     return {
       status: 404,
       headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Robots-Tag': 'noindex' },
-      html: 'El texto de este aviso se ve en la ficha del expediente.',
+      html: 'El texto de este movimiento se ve en la ficha del expediente.',
     };
   }
   const id = parseInt(params.id, 10);
@@ -539,8 +593,31 @@ function apiAviso(req, params) {
   return {
     status: texto ? 200 : 404,
     headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-    html: texto || 'No encontramos el texto de este aviso en el boletín.',
+    html: texto || 'No encontramos el texto de este movimiento en el boletín.',
   };
+}
+
+// /api/textos/:id (id de cualquier aviso del expediente): el texto de todos
+// sus movimientos, hasta 60, en un solo pedido. Reemplaza a pedir
+// /api/aviso/:id de a uno, que con 38 movimientos chocaba contra el límite por
+// IP. Cada texto sale del archivo de su boletín (varios MB, con caché en
+// raw-text.js): entre uno y otro se cede el turno para no frenar al resto de
+// los pedidos.
+const MAX_TEXTOS = 60;
+async function apiTextos(req, params) {
+  const id = parseInt(params.id, 10);
+  const e = Number.isInteger(id) ? db.getExpedienteById(id) : null;
+  const encabezados = { 'Content-Type': 'application/json; charset=utf-8', 'X-Robots-Tag': 'noindex' };
+  if (!e) return { status: 404, headers: encabezados, html: JSON.stringify({ textos: {} }) };
+  const textos = {};
+  for (const a of e.avisos.slice(0, MAX_TEXTOS)) {
+    const aviso = db.getAviso(a.id);
+    textos[a.id] = aviso
+      ? findExcerpt(getBoletinText(aviso.boletin_id), { actora: aviso.actora, expediente: aviso.expediente, marca: marcaDe(aviso) })
+      : null;
+    await new Promise(r => setImmediate(r));
+  }
+  return { status: 200, headers: { ...encabezados, 'Cache-Control': 'public, max-age=86400' }, html: JSON.stringify({ textos }) };
 }
 
 // /sentencia-publica/:id (id del aviso de sentencia): pide al SIVEP la URL
@@ -592,6 +669,49 @@ async function opinion(req) {
   return { status: 400, html: renderTemplate('opinion', { req, error: opiniones.MENSAJES[r.error], valores: r.datos }) };
 }
 
+// /metodologia se integró en /sources ("Cómo trabajamos").
+function metodologia() {
+  return { status: 301, headers: { Location: '/sources#como-trabajamos' }, html: '' };
+}
+
+function privacidad(req) {
+  return { status: 200, html: renderTemplate('privacidad', { req }) };
+}
+
+// PWA: el manifest y el service worker van en la raíz para que el alcance
+// sea todo el sitio. start_url con ?origen=pwa: en GA se ve qué visitas
+// abren la app instalada.
+const MANIFEST = JSON.stringify({
+  name: 'Boletín Judicial CDMX',
+  short_name: 'Boletín CDMX',
+  description: 'Busca juicios en el Boletín Judicial de la Ciudad de México y sigue los tuyos sin cuenta.',
+  lang: 'es-MX',
+  start_url: '/mis-casos?origen=pwa',
+  scope: '/',
+  display: 'standalone',
+  background_color: '#f6f2eb',
+  theme_color: '#2c5a2a',
+  icons: [
+    { src: '/static/img/icon-192.png', sizes: '192x192', type: 'image/png' },
+    { src: '/static/img/icon-512.png', sizes: '512x512', type: 'image/png' },
+    { src: '/static/img/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+  ],
+  shortcuts: [
+    { name: 'Buscar', url: '/buscar?origen=pwa' },
+    { name: 'Mis casos', url: '/mis-casos?origen=pwa' },
+  ],
+});
+
+function manifest() {
+  return { status: 200, headers: { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'public, max-age=3600' }, html: MANIFEST };
+}
+
+const SW = fs.readFileSync(path.join(STATIC_DIR, 'js', 'sw.js'), 'utf8');
+function serviceWorker() {
+  const cuerpo = isDev ? fs.readFileSync(path.join(STATIC_DIR, 'js', 'sw.js'), 'utf8') : SW;
+  return { status: 200, headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/' }, html: cuerpo };
+}
+
 function sources(req) {
   return { status: 200, html: renderTemplate('sources', { req, stats: db.getStats() }) };
 }
@@ -610,9 +730,12 @@ const ROBOTS = [
   'Disallow: /juzgado/',
   'Disallow: /api/',
   'Disallow: /mis-expedientes',
+  'Disallow: /mis-casos',
   'Disallow: /alertas',
   // Cada visita consulta al SIVEP del Poder Judicial.
   'Disallow: /sentencia-publica/',
+  '',
+  `Sitemap: ${SITE_URL}/sitemap.xml`,
   '',
 ].join('\n');
 
@@ -620,12 +743,67 @@ function robots() {
   return { status: 200, headers: { 'Content-Type': 'text/plain; charset=utf-8' }, html: ROBOTS };
 }
 
-function health() {
-  return { status: db.ping() ? 200 : 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' }, html: 'ok' };
+// /health responde "ok" para el healthcheck del contenedor. Con ?detalle,
+// JSON con la demora del event loop (p99 del último minuto), la memoria y el
+// tiempo desde el arranque: muestra si el server está trabado o por llenarse
+// (el 20 de noviembre se reinició varias veces por memoria). La medición de
+// la demora sale de healthPage de abrimos-web-modules/lib/server/health.js.
+const { monitorEventLoopDelay } = require('perf_hooks');
+const demora = monitorEventLoopDelay({ resolution: 20 });
+demora.enable();
+setInterval(() => demora.reset(), 60e3).unref();
+
+function health(req) {
+  const ok = db.ping();
+  if (req && req.query && 'detalle' in req.query) {
+    const mem = process.memoryUsage();
+    return {
+      status: ok ? 200 : 503,
+      headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+      html: JSON.stringify({
+        db: ok, demora_p99_ms: Math.round(demora.percentile(99) / 1e6), demora_max_ms: Math.round(demora.max / 1e6),
+        memoria_mb: Math.round(mem.rss / 1048576), heap_mb: Math.round(mem.heapUsed / 1048576),
+        arranque_s: Math.round(process.uptime()), version: versionSitio(),
+      }),
+    };
+  }
+  return { status: ok ? 200 : 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' }, html: 'ok' };
+}
+
+// Sitemaps (lib/sitemap.js).
+function sitemapIndice() {
+  return sitemap.indice();
+}
+
+function sitemapArchivo(req, params) {
+  return sitemap.archivo(params.archivo) || { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' }, html: 'No existe' };
+}
+
+// Reportes de la CSP (lib/seguridad.js): al log csp, sin URL completa (las
+// fichas llevan nombres en la ruta), solo el tipo de página y lo bloqueado.
+function cspReporte(req) {
+  const vacio = { status: 204, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }, html: '' };
+  if (req.method !== 'POST') return vacio;
+  let datos;
+  try { datos = JSON.parse(req.cuerpoCrudo || 'null'); } catch { return vacio; }
+  const reportes = Array.isArray(datos) ? datos.map(r => r && r.body) : [datos && datos['csp-report']];
+  for (const r of reportes.filter(Boolean).slice(0, 20)) {
+    const pagina = r.documentURL || r['document-uri'] || '';
+    let ruta = '';
+    try { ruta = new URL(pagina).pathname; } catch { /* sin página */ }
+    registro.csp({
+      pagina: registro.tipoPagina(ruta),
+      directiva: r.effectiveDirective || r['effective-directive'] || r['violated-directive'] || '',
+      bloqueado: trimUrl(r.blockedURL || r['blocked-uri'] || ''),
+      archivo: trimUrl(r.sourceFile || r['source-file'] || '', true),
+      linea: r.lineNumber || r['line-number'] || null,
+    });
+  }
+  return vacio;
 }
 
 module.exports = {
-  resaltar, canonical, robots, health, home, portada, personas, persona, juzgado, expediente, fecha, empresas, empresa, sources, novedades, opinion, renderTemplate, pugLocals,
+  resaltar, canonical, robots, health, home, portada, personas, persona, juzgado, expediente, fecha, empresas, empresa, sources, novedades, opinion, renderTemplate, pugLocals, sitemapIndice, sitemapArchivo, cspReporte,
   salas: organos('sala'), juzgados: organos('juzgado'), sala: organo('sala'), juzgadoDesempeno: organo('juzgado'),
-  tipos, tipo, misExpedientes, apiExpedientes, alertaEjemplo, sentenciaPublica, apiAviso, avisosExpediente,
+  apiTextos, tipos, tipo, misExpedientes, misExpedientesViejo, apiExpedientes, metodologia, privacidad, manifest, serviceWorker, alertaEjemplo, sentenciaPublica, apiAviso, avisosExpediente,
 };

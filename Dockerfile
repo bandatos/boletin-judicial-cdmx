@@ -4,6 +4,7 @@
 # imagen: se montan en /data como volumen persistente.
 #   /data/boletin.sqlite   base armada con build_db.py --indices-server --empresas --personas
 #   /data/scraper-data/    <run>/pdfs/boletin_<id>.txt(.gz), para el texto original
+#   /data/logs/            registro de accesos por día y reportes de la CSP (lib/registro.js)
 # Otras rutas con DB_PATH y SCRAPER_DATA_DIR.
 
 # Scraper y parser en Rust (scraper/boletin_rs): binarios poc (bajar y
@@ -33,7 +34,8 @@ ENV NODE_ENV=production \
     PORT=3000 \
     HOST=0.0.0.0 \
     DB_PATH=/data/boletin.sqlite \
-    SCRAPER_DATA_DIR=/data/scraper-data
+    SCRAPER_DATA_DIR=/data/scraper-data \
+    LOG_DIR=/data/logs
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY server/ ./
@@ -46,6 +48,10 @@ COPY scraper/boletin_rs/Cargo.lock ./scraper/boletin_rs/
 COPY scraper/boletin_rs/src/ ./scraper/boletin_rs/src/
 # static-server.js escribe los .min.css/.min.js al lado de los originales.
 RUN chown -R node:node /app/static
+# Commit del código, para el pie del sitio. Coolify lo pasa como build arg
+# si está activo "Include Source Commit in Build".
+ARG SOURCE_COMMIT=""
+ENV SOURCE_COMMIT=${SOURCE_COMMIT}
 USER node
 EXPOSE 3000
 # Al arrancar se calculan los agregados (~20 s con la base completa).

@@ -49,3 +49,23 @@ test('los agregados precalculados dan lo mismo que las consultas en vivo', () =>
   // Más reciente primero por FECHA del boletín, no por id.
   assert.deepEqual(exp.map(r => r.fecha_iso), [...exp.map(r => r.fecha_iso)].sort().reverse());
 });
+
+// resumen_casos (scraper/agregados.py, resumen_casos_completo): casos por
+// órgano, tipo y año, con el mismo SQL que la corrida diaria.
+test('resumen_casos: casos por tipo, juzgado y año, y total con solo filtros', () => {
+  const ddl = agregados.match(/DDL_RESUMEN_CASOS = "([^"]+)"/)[1];
+  const cuerpo = agregados.match(/def resumen_casos_completo[\s\S]*?executescript\(f"""([\s\S]*?)"""/)[1]
+    .replace('{DDL_RESUMEN_CASOS}', ddl);
+  const w2 = new Database(dbPath);
+  w2.exec(cuerpo);
+  w2.close();
+  db.reloadDb();
+  // 184/2025 tiene dos avisos y es un solo caso.
+  assert.equal(db.casosConFiltros({ tipo: 'Sucesorio Familiar' }), 1);
+  assert.equal(db.casosConFiltros({ juzgado: 'DÉCIMO DE LO CIVIL' }), 2);
+  assert.equal(db.casosConFiltros({ tipo: 'Especial Hipotecario Civil', anio: '2025' }), 1);
+  assert.equal(db.casosConFiltros({}), 4);
+  const exp = db.getExpedienteById(1);
+  assert.equal(exp.casosDelTipo, 1);
+  assert.equal(exp.casosDelOrgano, 1);
+});

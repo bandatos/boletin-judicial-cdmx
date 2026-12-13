@@ -7,7 +7,8 @@
     "intencion": "3eb00f50",
     "nombre": "1bfe728e",
     "contacto": "5980dc64",
-    "acepto": "792af782"
+    "acepto": "792af782",
+    "encontro": "3554b32a"
   },
   "intencion": {
     "propio": "Revisar un juicio propio",
@@ -15,5 +16,10 @@
     "empresa": "Averiguar sobre una empresa o un inmueble",
     "trabajo": "Por trabajo (casos de clientes, periodismo, investigación)"
   },
-  "acepto": "Acepto"
+  "acepto": "Acepto",
+  "encontro": {
+    "si": "Sí",
+    "parte": "En parte",
+    "no": "No"
+  }
 }

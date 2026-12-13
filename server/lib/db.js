@@ -38,6 +38,7 @@ function reloadDb() {
   resumenPersonas = null;
   portada = null;
   ultimaFecha = null;
+  metaBase = null;
   columnas.clear();
   tablas.clear();
   estadisticas = null;
@@ -99,7 +100,21 @@ function getResumen() {
   }
   const fechas = [...boletinesPorFecha.keys()];
 
-  resumen = { porAnioTipo, porTipo, anios, total, porJuzgado, slugs, boletinesPorFecha, fechas };
+  // Casos (expedientes distintos) por tipo y por órgano, precalculados por
+  // el build (resumen_casos). En bases anteriores no hay: la ficha cuenta
+  // los del juzgado al momento (idx_expediente) y no da el número por tipo.
+  // Filas (órgano, tipo, año, n): unas decenas de miles, en memoria.
+  const casosTipo = new Map();
+  const casosOrgano = new Map();
+  const casosFilas = hayTabla('resumen_casos') && hayColumna('resumen_casos', 'organo')
+    ? d.prepare('SELECT organo, tipo, anio, n FROM resumen_casos').all()
+    : null;
+  for (const r of casosFilas || []) {
+    if (r.tipo) casosTipo.set(r.tipo, (casosTipo.get(r.tipo) || 0) + r.n);
+    if (r.organo) casosOrgano.set(r.organo, (casosOrgano.get(r.organo) || 0) + r.n);
+  }
+
+  resumen = { porAnioTipo, porTipo, anios, total, porJuzgado, slugs, boletinesPorFecha, fechas, casosTipo, casosOrgano, casosFilas };
   return resumen;
 }
 
@@ -240,13 +255,23 @@ function searchEntradas(filtros) {
 // totales son null cuando no se conocen. Cada grupo lleva solo los avisos
 // recorridos: en un expediente largo pueden faltar los más viejos.
 // (EXPEDIENTES_POR_PAGINA, 50, está con las empresas.)
+// En la búsqueda, 20 por página (rediseño 2026-11): en el celular 50
+// tarjetas eran 20 mil px de página.
+const RESULTADOS_POR_PAGINA = 20;
 const LOTE = 1000;
 const MAX_RECORRIDOS = 200000;
+const TOPE_CASOS = 2000;
+// Tiempo extra para contar, en ms. Por defecto 0: se cuentan los casos de
+// los avisos que ya se leyeron para llenar la página (gratis). Seguir
+// leyendo cuesta: con dos palabras cada lote es caro ("hernandez lopez"
+// tardaba 11 s en llegar a 2,000 casos; 250 ms suman 0.2 a 0.4 s por
+// búsqueda).
+const CONTAR_MS = Number(process.env.CONTAR_MS || 0);
 
-function paginaExpedientes({ from, where, params, colId = 'e.id', pagina, filtro = () => true, maxCandidatos = CANDIDATOS }) {
+function paginaExpedientes({ from, where, params, colId = 'e.id', pagina, filtro = () => true, maxCandidatos = CANDIDATOS, porPagina = EXPEDIENTES_POR_PAGINA }) {
   const d = getDb();
   const p = Math.max(1, parseInt(pagina, 10) || 1);
-  const desde = (p - 1) * EXPEDIENTES_POR_PAGINA;
+  const desde = (p - 1) * porPagina;
   const base = `SELECT ${colsAviso()} FROM ${from} LEFT JOIN boletines b ON e.boletin_id = b.id WHERE ${where}`;
   const porFecha = (a, b) => String(b.fecha_iso || '').localeCompare(String(a.fecha_iso || '')) || b.id - a.id;
 
@@ -255,18 +280,24 @@ function paginaExpedientes({ from, where, params, colId = 'e.id', pagina, filtro
     const rows = candidatos.filter(filtro).sort(porFecha);
     const grupos = groupByExpediente(rows);
     return {
-      grupos: grupos.slice(desde, desde + EXPEDIENTES_POR_PAGINA), pagina: p,
-      hayMas: grupos.length > desde + EXPEDIENTES_POR_PAGINA,
+      grupos: grupos.slice(desde, desde + porPagina), pagina: p,
+      hayMas: grupos.length > desde + porPagina,
       totalExpedientes: grupos.length, totalAvisos: rows.length,
       todos: rows, // todos los avisos (pocos): para resumir por año y tipo
     };
   }
 
   const stmt = d.prepare(`${base} AND ${colId} BETWEEN ? AND ? ORDER BY ${colId} DESC LIMIT ${LOTE}`);
-  const necesarios = desde + EXPEDIENTES_POR_PAGINA + 1;
+  const necesarios = desde + porPagina + 1;
   const vistos = [];
   const claves = new Set();
   let recorridos = 0;
+  // Con la página llena se sigue recorriendo solo para contar casos, hasta
+  // TOPE_CASOS o CONTAR_MS más: "más de 2,000 casos" en vez de "muchos".
+  // Si se terminan antes, el total es exacto.
+  let llena = false;
+  let llenaEn = 0;
+  let agotado = true;
   recorrer: for (const t of getTramos()) {
     let hi = t.hi;
     while (hi >= t.lo) {
@@ -274,19 +305,26 @@ function paginaExpedientes({ from, where, params, colId = 'e.id', pagina, filtro
       recorridos += lote.length;
       for (const r of lote) {
         if (!filtro(r)) continue;
-        claves.add(r.expediente ? `${r.juzgado || ''}|${r.sala || ''}|${r.expediente}` : `id${r.id}`);
+        const clave = r.expediente ? `${r.juzgado || ''}|${r.sala || ''}|${r.expediente}` : `id${r.id}`;
+        if (llena) { claves.add(clave); continue; }
+        claves.add(clave);
         vistos.push(r);
       }
-      if (claves.size >= necesarios || recorridos >= MAX_RECORRIDOS) break recorrer;
+      if (!llena && claves.size >= necesarios) { llena = true; llenaEn = Date.now(); }
+      if (recorridos >= MAX_RECORRIDOS || (llena && (claves.size >= TOPE_CASOS || Date.now() - llenaEn >= CONTAR_MS))) {
+        agotado = false;
+        break recorrer;
+      }
       if (lote.length < LOTE) break;
       hi = lote[lote.length - 1].id - 1;
     }
   }
   const grupos = groupByExpediente(vistos);
   return {
-    grupos: grupos.slice(desde, desde + EXPEDIENTES_POR_PAGINA), pagina: p,
-    hayMas: grupos.length > desde + EXPEDIENTES_POR_PAGINA,
-    totalExpedientes: null, totalAvisos: null,
+    grupos: grupos.slice(desde, desde + porPagina), pagina: p,
+    hayMas: grupos.length > desde + porPagina || claves.size > desde + porPagina,
+    totalExpedientes: agotado ? claves.size : null, totalAvisos: null,
+    casosAlMenos: agotado ? null : claves.size,
   };
 }
 
@@ -307,6 +345,21 @@ function contarAvisos(c, { tipo, anio, juzgado }) {
   return null;
 }
 
+// Casos con tipo, año y juzgado (los que vengan), de resumen_casos. null si
+// la base no tiene la tabla. Cada caso cuenta con su tipo más frecuente: con
+// filtro de tipo puede diferir en unos pocos de lo que recorre la búsqueda.
+function casosConFiltros({ tipo, anio, juzgado }) {
+  const filas = getResumen().casosFilas;
+  if (!filas) return null;
+  const a = anio ? Number(anio) : null;
+  let n = 0;
+  for (const r of filas) {
+    if ((tipo && r.tipo !== tipo) || (a && r.anio !== a) || (juzgado && r.organo !== juzgado)) continue;
+    n += r.n;
+  }
+  return n;
+}
+
 // Búsqueda de /buscar y /juzgado: página de expedientes más los datos para
 // ayudar a acotar. Si con dos palabras o más ningún aviso las tiene todas del
 // mismo lado del juicio, se muestran los que las tienen en cualquier parte
@@ -314,12 +367,17 @@ function contarAvisos(c, { tipo, anio, juzgado }) {
 function buscarExpedientes(filtros, pagina) {
   const c = consultaAvisos(filtros);
   if (!c) return { grupos: [], pagina: 1, hayMas: false, totalExpedientes: 0, totalAvisos: 0 };
-  let res = paginaExpedientes({ ...c, pagina, filtro: c.filtro || undefined });
+  let res = paginaExpedientes({ ...c, pagina, filtro: c.filtro || undefined, porPagina: RESULTADOS_POR_PAGINA });
   if (c.filtro && !c.expediente && !res.grupos.length && res.pagina === 1) {
-    res = paginaExpedientes({ ...c, pagina, filtro: undefined });
+    res = paginaExpedientes({ ...c, pagina, filtro: undefined, porPagina: RESULTADOS_POR_PAGINA });
     res.relajado = true;
   }
   if (res.totalAvisos == null) res.totalAvisos = contarAvisos(c, filtros);
+  // Solo filtros, sin texto: el total de casos sale de resumen_casos.
+  if (res.totalExpedientes == null && !c.palabras.length && !c.expediente) {
+    const n = casosConFiltros(filtros);
+    if (n != null) { res.totalExpedientes = n; res.casosAlMenos = null; }
+  }
   res.palabras = c.palabras;
   res.expediente = c.expediente;
   // El mismo número de expediente existe en muchos juzgados: se listan los
@@ -434,7 +492,7 @@ function getExpedienteById(id) {
   // Enlace a la versión pública de la sentencia (build_db.py --sivep).
   const conSivep = hayTabla('sentencias_publicas');
   const avisos = getDb().prepare(`
-    SELECT e.id, e.boletin_id, e.tipo_juicio, e.tipo_juicio_norm, e.num_acdos, e.pagina, ${colsActuacion('e')},
+    SELECT e.id, e.boletin_id, e.actora, e.secretaria, e.tipo_juicio, e.tipo_juicio_norm, e.num_acdos, e.pagina, ${colsActuacion('e')},
            ${conSivep ? 'EXISTS (SELECT 1 FROM sentencias_publicas sp WHERE sp.entrada_id = e.id)' : '0'} AS sentencia_publica,
            b.fecha, b.fecha_iso, b.pdf_url
     FROM entradas e
@@ -443,11 +501,58 @@ function getExpedienteById(id) {
     ORDER BY b.fecha_iso DESC, e.boletin_id DESC, e.id DESC
   `).all(row.juzgado, row.sala, row.expediente);
 
-  const { porTipo, porJuzgado } = getResumen();
-  const mismoTipo = (row.tipo_juicio_norm && porTipo.get(row.tipo_juicio_norm)) || 0;
-  const mismoJuzgado = (row.juzgado && porJuzgado.get(row.juzgado)) || 0;
+  const { casosTipo, casosOrgano } = getResumen();
+  const organo = row.sala || row.juzgado;
+  const casosDelTipo = (row.tipo_juicio_norm && casosTipo.get(row.tipo_juicio_norm)) || null;
+  let casosDelOrgano = (organo && casosOrgano.get(organo)) || null;
+  if (casosDelOrgano == null && row.juzgado && !row.sala) {
+    casosDelOrgano = getDb().prepare('SELECT COUNT(DISTINCT expediente) AS n FROM entradas WHERE juzgado = ?').get(row.juzgado).n;
+  }
 
-  return { ...row, avisos, mismoTipo, mismoJuzgado };
+  // Un mismo número en un juzgado puede traer avisos de otra cosa:
+  // - otro nombre y el mismo tipo de juicio (un expedientillo, una sucesión
+  //   de dos personas): queda en el caso, marcado (a.otroNombre);
+  // - otro nombre y otro tipo (un exhorto de 2023 en un sucesorio de 2026):
+  //   es otro asunto. Sale de la línea de tiempo, del resumen y de los
+  //   conteos, y la ficha lo muestra aparte (otrosAsuntos).
+  // Los nombres se comparan sin puntuación ni mayúsculas ("Cerda Campos
+  // Eduardo su Sucesión" y "… su sucesión" son el mismo).
+  const clave = actuaciones.claveNombre;
+  const propio = clave(row.actora);
+  const contraparte = clave(row.demandada);
+  const mismo = actuaciones.mismoNombre;
+  const esOtro = k => Boolean(k) && k !== 'secreto' && propio !== 'secreto'
+    && !mismo(k, propio) && !mismo(k, contraparte);
+  // El tipo del caso es el más frecuente entre sus avisos con el mismo
+  // nombre: el aviso por el que se entra puede traer otro (el parser le pegó
+  // "Intestamentario" a un especial hipotecario).
+  const tipos = new Map();
+  for (const a of avisos) {
+    if (a.actora && propio && !mismo(clave(a.actora), propio)) continue;
+    const t = a.tipo_juicio_norm || a.tipo_juicio;
+    if (t) tipos.set(t, (tipos.get(t) || 0) + 1);
+  }
+  const tipoMasVisto = [...tipos.entries()].sort((x, y) => y[1] - x[1])[0];
+  if (tipoMasVisto && tipoMasVisto[0] !== (row.tipo_juicio_norm || row.tipo_juicio)) {
+    const ej = avisos.find(a => (a.tipo_juicio_norm || a.tipo_juicio) === tipoMasVisto[0]);
+    row.tipo_juicio_norm = ej.tipo_juicio_norm;
+    row.tipo_juicio = ej.tipo_juicio;
+  }
+  const tipoPropio = row.tipo_juicio_norm || row.tipo_juicio;
+  const delCaso = [];
+  const otrosAsuntos = [];
+  for (const a of avisos) {
+    // En una sala apela cualquiera de las partes y suele haber varias
+    // apelaciones del mismo juicio con distinto nombre: no se marcan.
+    const otroNombre = !row.sala && esOtro(clave(a.actora));
+    const otroTipo = (a.tipo_juicio_norm || a.tipo_juicio) !== tipoPropio;
+    if (otroNombre && otroTipo) otrosAsuntos.push(Object.assign(a, { otroNombre: true }));
+    else delCaso.push(Object.assign(a, { otroNombre }));
+  }
+  const secretarias = [...new Set(delCaso.map(a => a.secretaria).filter(Boolean))].sort();
+  const otrosNombres = [...new Set(delCaso.filter(a => a.otroNombre).map(a => actuaciones.nombreParte(a.actora)))];
+
+  return { ...row, avisos: delCaso, otrosAsuntos, casosDelTipo, casosDelOrgano, secretarias, otrosNombres };
 }
 
 // Validada con la guía de dataviz sobre el crema de Bandatos (#f6f2eb):
@@ -619,17 +724,27 @@ function getEmpresas({ q, orden, pagina } = {}) {
   const fts = ftsPrefijo(q);
   const where = fts ? 'WHERE e.id IN (SELECT rowid FROM empresas_fts WHERE empresas_fts MATCH ?)' : '';
   const params = fts ? [fts] : [];
-  const orderBy = orden === 'nombre' ? 'e.nombre COLLATE NOCASE' : 'e.avisos DESC, e.nombre COLLATE NOCASE';
+  const orderBy = orden === 'nombre' ? 'e.nombre COLLATE NOCASE' : 'e.expedientes DESC, e.avisos DESC, e.nombre COLLATE NOCASE';
   const p = Math.max(1, parseInt(pagina, 10) || 1);
   const total = d.prepare(`SELECT COUNT(*) AS n FROM empresas e ${where}`).get(...params).n;
   const rows = d.prepare(`
-    SELECT e.nombre, e.slug, e.avisos, e.como_actora, e.como_demandada, e.expedientes,
+    SELECT e.id, e.nombre, e.slug, e.avisos, e.expedientes,
            e.primer_boletin, e.ultimo_boletin
     FROM empresas e ${where}
     ORDER BY ${orderBy}
     LIMIT ${EMPRESAS_POR_PAGINA} OFFSET ${(p - 1) * EMPRESAS_POR_PAGINA}
   `).all(...params);
+  for (const r of rows) Object.assign(r, expedientesPorRol(r.id));
   return { rows, total, pagina: p, paginas: Math.max(1, Math.ceil(total / EMPRESAS_POR_PAGINA)) };
+}
+
+// Expedientes de la empresa como actora y como demandada (un expediente
+// puede contar en los dos), de empresas_expedientes.
+function expedientesPorRol(empresaId) {
+  if (!hayTabla('empresas_expedientes')) return {};
+  const r = getDb().prepare(`SELECT SUM(rol = 'actora') AS a, SUM(rol = 'demandada') AS d
+                             FROM empresas_expedientes WHERE empresa_id = ?`).get(empresaId);
+  return { expActora: r.a || 0, expDemandada: r.d || 0 };
 }
 
 function getEmpresa(slug) {
@@ -646,7 +761,7 @@ function getEmpresa(slug) {
     const porMes = hayTabla('empresas_meses')
       ? d.prepare('SELECT mes, n FROM empresas_meses WHERE empresa_id = ? ORDER BY mes').all(e.id)
       : null;
-    return { ...e, tipos, porAnio, porMes, maxAnio: Math.max(1, ...porAnio.map(r => r.n)) };
+    return { ...e, ...expedientesPorRol(e.id), tipos, porAnio, porMes, maxAnio: Math.max(1, ...porAnio.map(r => r.n)) };
   }
   const tipos = d.prepare(`
     SELECT COALESCE(en.tipo_juicio_norm, 'Sin tipo reconocido') AS tipo, COUNT(*) AS n
@@ -832,6 +947,20 @@ function normNombre(str) {
 // quedan fuera del MATCH (con detail=none sus listas son enormes) y se
 // verifican en el filtro, que además exige el nombre exacto.
 const MAX_CANDIDATOS_PERSONA = 200000;
+
+// Expedientes (no movimientos) en que la persona es actora y demandada. Un
+// expediente puede contar en los dos. Misma clave que paginaExpedientes.
+function conteosPorRol(todos, buscado) {
+  const actora = new Set();
+  const demandada = new Set();
+  for (const r of todos) {
+    const clave = r.expediente ? `${r.juzgado || ''}|${r.sala || ''}|${r.expediente}` : `id${r.id}`;
+    if (normNombre(r.actora).includes(buscado)) actora.add(clave);
+    if (normNombre(r.demandada).includes(buscado)) demandada.add(clave);
+  }
+  return { avisos: todos.length, expActora: actora.size, expDemandada: demandada.size };
+}
+
 function getExpedientesPersona(persona, pagina) {
   const buscado = ` ${persona.nucleo} `;
   // Con partes_avisos (build_db.py): los avisos de la persona por índice,
@@ -848,11 +977,7 @@ function getExpedientesPersona(persona, pagina) {
     });
     for (const g of res.grupos) g.rol = normNombre(g.actora).includes(buscado) ? 'actora' : 'demandada';
     if (res.todos) {
-      res.conteos = {
-        avisos: res.todos.length,
-        como_actora: res.todos.filter(r => normNombre(r.actora).includes(buscado)).length,
-        como_demandada: res.todos.filter(r => normNombre(r.demandada).includes(buscado)).length,
-      };
+      res.conteos = conteosPorRol(res.todos, buscado);
     }
     return res;
   }
@@ -871,11 +996,7 @@ function getExpedientesPersona(persona, pagina) {
   // Con todos los avisos a mano, las cifras de la ficha salen de ellos (así
   // cierran con los expedientes listados) y no de la tabla personas.
   if (res.todos) {
-    res.conteos = {
-      avisos: res.todos.length,
-      como_actora: res.todos.filter(r => normNombre(r.actora).includes(buscado)).length,
-      como_demandada: res.todos.filter(r => normNombre(r.demandada).includes(buscado)).length,
-    };
+    res.conteos = conteosPorRol(res.todos, buscado);
   }
   return res;
 }
@@ -889,6 +1010,20 @@ function getUltimaFecha() {
     ultimaFecha = getDb().prepare('SELECT MAX(fecha_iso) AS f FROM boletines WHERE n_entradas > 0').get().f || '';
   }
   return ultimaFecha;
+}
+
+// Versión de la base: commit del código que la armó y fecha del build
+// (tabla meta de build_db.py). La corrida diaria suma boletines sin
+// cambiarla, por eso el pie muestra además la fecha del último boletín.
+let metaBase = null;
+function getMetaBase() {
+  if (metaBase === null) {
+    metaBase = {};
+    try {
+      for (const r of getDb().prepare('SELECT key, value FROM meta').all()) metaBase[r.key] = r.value;
+    } catch { /* base sin tabla meta */ }
+  }
+  return metaBase;
 }
 
 // ── Series por año o por mes ──────────────────────────────────────────────
@@ -954,9 +1089,9 @@ function serie(filas, { buckets, colors = CHART_COLORS, porMes = false, maxPerio
 
 // Una sola serie ("Avisos") por año y por mes, desde [{ anio|mes, n }].
 function seriesSimples(porAnio, porMes) {
-  const anual = serie(porAnio.map(r => ({ periodo: String(r.anio), bucket: 'Avisos', n: r.n })), { buckets: ['Avisos'] });
+  const anual = serie(porAnio.map(r => ({ periodo: String(r.anio), bucket: 'Movimientos', n: r.n })), { buckets: ['Movimientos'] });
   const mensual = porMes && porMes.length
-    ? serie(porMes.map(r => ({ periodo: r.mes, bucket: 'Avisos', n: r.n })), { buckets: ['Avisos'], porMes: true })
+    ? serie(porMes.map(r => ({ periodo: r.mes, bucket: 'Movimientos', n: r.n })), { buckets: ['Movimientos'], porMes: true })
     : null;
   return { anual, mensual };
 }
@@ -1034,7 +1169,11 @@ function getEstadisticasBase() {
   const desde = meses[Math.max(0, meses.length - 13)];
   // Año de comparación para el tiempo hasta sentencia: el último completo.
   const anioDuracion = Number(hasta.slice(0, 4)) - (hasta.endsWith('-12') ? 0 : 1);
-  estadisticas = { organos, tiposPorSlug, ventana: { desde, hasta }, anioDuracion };
+  // Demora de publicación de todo el boletín en la ventana. Es casi igual en
+  // todos los órganos (1,6 a 1,7 días en 152 de 190), así que se informa una
+  // sola vez y no por órgano.
+  const dem = d.prepare('SELECT SUM(demora_suma) / NULLIF(SUM(demora_n), 0) AS d FROM organo_mes WHERE mes BETWEEN ? AND ?').get(desde, hasta);
+  estadisticas = { organos, tiposPorSlug, ventana: { desde, hasta }, anioDuracion, demora: dem ? dem.d : null };
   return estadisticas;
 }
 
@@ -1046,7 +1185,7 @@ function nombreVentana({ desde, hasta }) {
 const MIN_AVISOS_ORGANO = 50;
 const ORDENES_ORGANO = {
   sentencias: 'sentencias DESC', avisos: 'avisos DESC', expedientes: 'expedientes DESC',
-  duracion: 'mediana IS NULL, mediana', demora: 'demora IS NULL, demora', nombre: 'm.organo',
+  duracion: 'mediana IS NULL, mediana', nombre: 'm.organo',
 };
 
 // /salas y /juzgados: una tabla por materia con las cifras de la ventana.
@@ -1072,7 +1211,7 @@ function getOrganos(tipoOrgano, orden) {
     grupos.get(materia).push({ ...f, slug: slugify(f.organo) });
   }
   return {
-    ventana: nombreVentana(base.ventana), anioDuracion: base.anioDuracion,
+    ventana: nombreVentana(base.ventana), anioDuracion: base.anioDuracion, demora: base.demora,
     grupos: ORDEN_MATERIAS.filter(m => grupos.has(m)).map(m => ({ materia: m, filas: grupos.get(m) })),
   };
 }
@@ -1104,7 +1243,6 @@ function getOrgano(slug) {
   const referencia = {
     sentencias: mediana(lista.map(f => f.sentencias)),
     duracion: mediana(lista.map(f => f.mediana)),
-    demora: mediana(lista.map(f => f.demora)),
     organos: lista.length,
   };
 
@@ -1123,7 +1261,7 @@ function getOrgano(slug) {
   }
   return {
     ...o, chartAnio, chartMes, actual, puesto, referencia, duracion, tipos, ponencias,
-    ventana: nombreVentana(base.ventana), anioDuracion: base.anioDuracion,
+    ventana: nombreVentana(base.ventana), anioDuracion: base.anioDuracion, demora: base.demora,
     primerMes: meses.length ? meses[0].mes : null,
   };
 }
@@ -1161,11 +1299,11 @@ function getTipo(slug) {
   if (!t) return null;
   const d = getDb();
   const meses = d.prepare('SELECT mes, avisos, sentencias FROM tipo_mes WHERE tipo = ? ORDER BY mes').all(t.nombre);
-  const buckets = ['Sentencias', 'Otros avisos'];
+  const buckets = ['Sentencias', 'Otros movimientos'];
   const colores = [CHART_COLORS[0], CHART_COLORS[5]];
   const filas = periodo => meses.flatMap(m => [
     { periodo: periodo(m.mes), bucket: 'Sentencias', n: m.sentencias },
-    { periodo: periodo(m.mes), bucket: 'Otros avisos', n: m.avisos - m.sentencias },
+    { periodo: periodo(m.mes), bucket: 'Otros movimientos', n: m.avisos - m.sentencias },
   ]);
   const organos = d.prepare('SELECT organo, avisos FROM tipo_organo WHERE tipo = ? ORDER BY avisos DESC LIMIT 10').all(t.nombre)
     .map(o => ({ ...o, slug: slugify(o.organo), materia: materiaDe(o.organo) }));
@@ -1218,11 +1356,11 @@ function getResumenExpedientes(ids) {
       id, encontrado: true,
       ultimo_aviso: {
         etiqueta: actuaciones.etiqueta(a), clase: actuaciones.actuacionClase(a),
-        descripcion: actuaciones.expandirAbreviaturas(a.descripcion) || null, extra: actuaciones.acuerdosExtra(a),
+        descripcion: (() => { const s = actuaciones.separarMarca(actuaciones.limpiarDescripcion(a.descripcion, a)); return s.texto ? actuaciones.expandirAbreviaturas(s.texto) + (s.marca ? ` (Marca: ${s.marca})` : '') : null; })(), extra: actuaciones.acuerdosExtra(a),
       },
       sentencia: s ? s.fecha_iso : null,
-      titulo: r.demandada ? `${r.actora} vs. ${r.demandada}` : r.actora,
-      actora: r.actora, demandada: r.demandada,
+      titulo: r.demandada ? `${actuaciones.nombreParte(r.actora)} vs. ${actuaciones.nombreParte(r.demandada)}` : actuaciones.nombreParte(r.actora),
+      actora: actuaciones.nombreParte(r.actora), demandada: actuaciones.nombreParte(r.demandada),
       expediente: r.expediente, organo: r.sala || r.juzgado, secretaria: actuaciones.secretariaCorta(r.secretaria),
       tipo: r.tipo_juicio_norm || r.tipo_juicio, avisos: u.avisos, ultima_fecha: u.ultima_fecha,
     };
@@ -1298,10 +1436,11 @@ function getSentenciaPublica(entradaId) {
 }
 
 module.exports = {
-  ping, getSentenciaPublica, getAviso, getGeneracion, getTipos, getAnios, findJuzgadoBySlug, searchEntradas, groupByExpediente, getExpedienteById,
+  getDb, hayTabla, sentenciasDe, RESULTADOS_POR_PAGINA,
+  ping, getMetaBase, getSentenciaPublica, getAviso, getGeneracion, getTipos, getAnios, findJuzgadoBySlug, searchEntradas, groupByExpediente, getExpedienteById,
   getYearChart, getPublicacionChart, getStats, getResumen, getDia, getFechas, reloadDb,
   sugerirConsulta, coincidenciasFichas, getPortada, hayPersonas, getPersonas, getPersona, getResumenPersonas, getExpedientesPersona, buscarExpedientes, EXPEDIENTES_POR_PAGINA, PERSONAS_POR_PAGINA,
   getUltimaFecha, serie, seriesSimples, getPublicacionChartMensual, hayEstadisticas, materiaDe, getOrganos, getOrgano,
   getTiposEstadisticas, getTipo, getResumenExpedientes, MAX_MIS_EXPEDIENTES, hayColumna,
-  hayEmpresas, getEmpresas, getEmpresa, getExpedientesEmpresa, getEmpresasDeEntradas, getResumenEmpresas, MAX_RESULTS, MAX_ROWS, CANDIDATOS, CHART_COLORS, DB_PATH,
+  casosConFiltros, hayEmpresas, getEmpresas, getEmpresa, getExpedientesEmpresa, getEmpresasDeEntradas, getResumenEmpresas, MAX_RESULTS, MAX_ROWS, CANDIDATOS, CHART_COLORS, DB_PATH,
 };

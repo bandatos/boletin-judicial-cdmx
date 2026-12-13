@@ -4,6 +4,8 @@ function eventoGa(nombre, params) {
   if (typeof window.gtag !== 'function') return;
   var p = params || {};
   p.tipo_pagina = location.pathname.split('/')[1] || 'portada';
+  // Si la visita es desde la app instalada (PWA), para comparar el uso.
+  p.modo = document.documentElement.classList.contains('modo-app') ? 'app' : 'web';
   window.gtag('event', nombre, p);
 }
 
@@ -46,6 +48,13 @@ function eventoGa(nombre, params) {
   document.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('a.ver-pdf');
     if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+    // Debajo de 900 px el PDF se abre en otra pestaña (Chrome en Android no
+    // muestra PDFs en un iframe) y al volver se ofrece guardar el caso.
+    if (window.matchMedia('(max-width: 899px)').matches) {
+      eventoGa(a.getAttribute('data-tipo') === 'sentencia' ? 'ver_sentencia' : 'ver_pdf', { como: 'pestana' });
+      if (window.__pdfVuelta) window.__pdfVuelta(a);
+      return;
+    }
     e.preventDefault();
     var marcados = document.querySelectorAll('.comparando');
     for (var i = 0; i < marcados.length; i++) marcados[i].classList.remove('comparando');
@@ -61,27 +70,41 @@ function eventoGa(nombre, params) {
 })();
 
 // Avisos tal como salieron en el boletín (ficha del expediente): al abrir
-// el desplegable se pide el texto de cada uno, de a uno para no cargar el
-// server (cada aviso lee el archivo de su boletín).
+// el desplegable se piden todos los textos en un solo pedido
+// (/api/textos/:id, hasta 60).
 (function () {
   document.addEventListener('toggle', function (e) {
     var d = e.target;
     if (!d.classList || !d.classList.contains('avisos-textos') || !d.open || d.getAttribute('data-cargado')) return;
     d.setAttribute('data-cargado', '1');
     var items = d.querySelectorAll('li[data-aviso]');
-    var i = 0;
-    function siguiente() {
-      if (i >= items.length) return;
-      var li = items[i++];
-      var cuerpo = li.querySelector('.aviso-texto-cuerpo');
-      cuerpo.textContent = 'Cargando…';
-      fetch('/api/aviso/' + li.getAttribute('data-aviso') + '?json=1')
-        .then(function (r) { return r.json(); })
-        .then(function (j) { cuerpo.textContent = j.texto || 'No encontramos el texto en el boletín.'; })
-        .catch(function () { cuerpo.textContent = 'No se pudo cargar el texto.'; })
-        .then(siguiente);
+    if (!items.length) return;
+    var cuerpos = {};
+    for (var k = 0; k < items.length; k++) {
+      var c = items[k].querySelector('.aviso-texto-cuerpo');
+      c.textContent = 'Cargando…';
+      cuerpos[items[k].getAttribute('data-aviso')] = c;
     }
-    siguiente();
+    function poner(texto) { for (var id in cuerpos) cuerpos[id].textContent = texto; }
+    function pedir(intentos) {
+      fetch('/api/textos/' + items[0].getAttribute('data-aviso'))
+        .then(function (r) {
+          // Límite por IP: espera lo que dice Retry-After y reintenta.
+          if (r.status === 429 && intentos < 2) {
+            var espera = Math.min(30, Number(r.headers.get('Retry-After')) || 5);
+            poner('Cargando… (esperando ' + espera + ' s)');
+            setTimeout(function () { pedir(intentos + 1); }, espera * 1000);
+            return null;
+          }
+          return r.json();
+        })
+        .then(function (j) {
+          if (!j) return;
+          for (var id in cuerpos) cuerpos[id].textContent = (j.textos && j.textos[id]) || 'No encontramos el texto en el boletín.';
+        })
+        .catch(function () { poner('No se pudo cargar el texto.'); });
+    }
+    pedir(0);
     eventoGa('ver_texto_aviso');
   }, true);
 })();
@@ -254,20 +277,172 @@ document.addEventListener('click', function (e) {
   });
 })();
 
-// Mis expedientes: la lista se guarda solo en este navegador (localStorage),
-// sin cuentas ni datos en el servidor. Cada elemento: { id, apodo, titulo,
+// Mis casos: la lista se guarda solo en este navegador (localStorage), sin
+// cuentas ni datos en el servidor. Cada elemento: { id, apodo, titulo,
 // expediente, organo, visto } (visto: fecha del último aviso que la persona
-// ya vio, para marcar lo nuevo).
-(function () {
+// ya vio, para marcar lo nuevo). La clave sigue siendo "mis-expedientes"
+// para no perder las listas guardadas antes del cambio de nombre.
+var misCasos = (function () {
   var CLAVE = 'mis-expedientes';
-  var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-
   function leer() {
     try { return JSON.parse(localStorage.getItem(CLAVE)) || []; } catch (err) { return null; }
   }
   function escribir(lista) {
-    try { localStorage.setItem(CLAVE, JSON.stringify(lista)); return true; } catch (err) { return false; }
+    try { localStorage.setItem(CLAVE, JSON.stringify(lista)); } catch (err) { return false; }
+    contar();
+    return true;
   }
+  // Contador del encabezado ("Mis casos 2").
+  function contar() {
+    var l = leer() || [];
+    var marcas = document.querySelectorAll('[data-contador-casos]');
+    for (var i = 0; i < marcas.length; i++) {
+      marcas[i].textContent = l.length;
+      marcas[i].hidden = !l.length;
+    }
+    document.documentElement.classList.toggle('con-casos', l.length > 0);
+    if (novedadesCasos) novedadesCasos.pintar();
+  }
+  contar();
+  return { leer: leer, escribir: escribir };
+})();
+
+// Novedades de Mis casos sin correo: cada pocas horas el navegador pide el
+// último movimiento de los expedientes guardados (el mismo POST que usa
+// /mis-casos) y cuenta cuántos se movieron desde que la persona abrió su
+// ficha. Lo muestra con un punto en "Mis casos" del encabezado, un aviso en
+// la portada y el número sobre el ícono de la app instalada
+// (navigator.setAppBadge). En el servidor no queda nada: la fecha de cada
+// expediente se guarda en este navegador (boletin-casos-movidos).
+var novedadesCasos = (function () {
+  var CLAVE = 'boletin-casos-movidos';
+  var CADA = 3 * 3600 * 1000;
+  var MAX = 100;
+  var avisado = false;
+  function firma(lista) {
+    return lista.slice(0, MAX).map(function (x) { return x.id; }).sort(function (a, b) { return a - b; }).join(',');
+  }
+  function leerCache() {
+    try { return JSON.parse(localStorage.getItem(CLAVE)); } catch (err) { return null; }
+  }
+  function contarNuevos(lista, ultimas) {
+    return lista.filter(function (x) {
+      var u = ultimas[x.id];
+      return u && (!x.visto || u > x.visto);
+    }).length;
+  }
+  function pintar() {
+    var lista = misCasos.leer() || [];
+    var cache = leerCache();
+    var n = lista.length && cache && cache.ultimas ? contarNuevos(lista, cache.ultimas) : 0;
+    var marcas = document.querySelectorAll('[data-nuevos-casos]');
+    for (var i = 0; i < marcas.length; i++) {
+      marcas[i].hidden = !n;
+      marcas[i].textContent = n ? ', ' + n + ' con movimientos nuevos' : '';
+    }
+    var aviso = document.getElementById('novedades-casos');
+    if (aviso) {
+      aviso.hidden = !n;
+      if (n) {
+        aviso.querySelector('a').textContent = (n === 1 ? 'Uno de tus casos tiene movimientos nuevos' : n + ' de tus casos tienen movimientos nuevos') + ' →';
+        if (!avisado) { avisado = true; eventoGa('novedades_mostradas', { cantidad: n }); }
+      }
+    }
+    if (navigator.setAppBadge) {
+      try { (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(function () {}); } catch (err) { /* sin permiso */ }
+    }
+  }
+  function guardar(lista, expedientes) {
+    var ultimas = {};
+    (expedientes || []).forEach(function (x) { if (x.ultima_fecha) ultimas[x.id] = x.ultima_fecha; });
+    try { localStorage.setItem(CLAVE, JSON.stringify({ t: Date.now(), firma: firma(lista), ultimas: ultimas })); } catch (err) { /* sin almacenamiento */ }
+    pintar();
+  }
+  function revisar() {
+    var lista = misCasos.leer();
+    var cache = leerCache();
+    // /mis-casos hace su propio pedido y llama a guardar().
+    if (!lista || !lista.length || document.getElementById('mis-expedientes') || navigator.onLine === false ||
+      (cache && Date.now() - cache.t < CADA && cache.firma === firma(lista))) {
+      pintar();
+      return;
+    }
+    fetch('/api/expedientes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'ids=' + encodeURIComponent(lista.slice(0, MAX).map(function (x) { return x.id; }).join(',')),
+    }).then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+      .then(function (datos) { guardar(lista, datos.expedientes); })
+      .catch(function () { pintar(); });
+  }
+  return { pintar: pintar, guardar: guardar, revisar: revisar };
+})();
+novedadesCasos.revisar();
+
+// Botones Guardar: en la ficha (grande) y en cada tarjeta de resultado
+// (chico). Un mismo expediente puede aparecer en varios botones.
+(function () {
+  if (misCasos.leer() === null) return;
+  var botones = document.querySelectorAll('button.boton-guardar');
+  if (!botones.length) return;
+
+  function pintar() {
+    var ids = {};
+    (misCasos.leer() || []).forEach(function (x) { ids[x.id] = true; });
+    for (var i = 0; i < botones.length; i++) {
+      var b = botones[i];
+      var guardado = Boolean(ids[Number(b.getAttribute('data-id'))]);
+      var chico = b.classList.contains('boton-guardar-chico');
+      b.textContent = chico ? (guardado ? 'Guardado' : 'Guardar') : (guardado ? 'Guardado en Mis casos · Quitar' : 'Guardar en Mis casos');
+      b.setAttribute('aria-pressed', guardado ? 'true' : 'false');
+      b.hidden = false;
+    }
+  }
+
+  // En la ficha: lo publicado hasta hoy queda como visto.
+  var ficha = document.querySelector('.bloque-guardar button.boton-guardar');
+  if (ficha) {
+    var idFicha = Number(ficha.getAttribute('data-id'));
+    var ultima = ficha.getAttribute('data-ultima');
+    var lista = misCasos.leer();
+    var item = lista.filter(function (x) { return x.id === idFicha; })[0];
+    if (item && ultima && (!item.visto || item.visto < ultima)) {
+      item.visto = ultima;
+      misCasos.escribir(lista);
+    }
+  }
+
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('button.boton-guardar');
+    if (!b) return;
+    var id = Number(b.getAttribute('data-id'));
+    var l = misCasos.leer() || [];
+    var ya = l.some(function (x) { return x.id === id; });
+    if (ya) l = l.filter(function (x) { return x.id !== id; });
+    else {
+      l.push({
+        id: id, apodo: '', titulo: b.getAttribute('data-titulo'),
+        expediente: b.getAttribute('data-expediente'), organo: b.getAttribute('data-organo'),
+        visto: b.getAttribute('data-ultima'),
+      });
+    }
+    misCasos.escribir(l);
+    pintar();
+    eventoGa(ya ? 'quitar_expediente' : 'guardar_expediente', {
+      cantidad: l.length,
+      desde: b.classList.contains('boton-guardar-chico') ? 'tarjeta' : b.classList.contains('boton-guardar-vuelta') ? 'vuelta_pdf' : 'ficha',
+    });
+    if (!ya && window.__ofrecerInstalar) window.__ofrecerInstalar('guardar');
+  });
+  pintar();
+  window.__pintarGuardar = pintar;
+})();
+
+// Página /mis-casos.
+(function () {
+  var cont = document.getElementById('mis-expedientes');
+  if (!cont) return;
+  var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
   function fecha(iso) {
     if (!iso) return '';
     var p = iso.split('-');
@@ -279,46 +454,7 @@ document.addEventListener('click', function (e) {
     if (texto != null) n.textContent = texto;
     return n;
   }
-
-  // Ficha: botón para guardar o quitar, y marcar como visto lo publicado.
-  var boton = document.querySelector('button.boton-guardar');
-  if (boton && leer() !== null) {
-    var id = Number(boton.getAttribute('data-id'));
-    var ultima = boton.getAttribute('data-ultima');
-    var pintar = function () {
-      var guardado = (leer() || []).some(function (x) { return x.id === id; });
-      boton.textContent = guardado ? 'Guardado en Mis expedientes · Quitar' : 'Guardar en Mis expedientes';
-      boton.setAttribute('aria-pressed', guardado ? 'true' : 'false');
-    };
-    var lista = leer();
-    var item = lista.filter(function (x) { return x.id === id; })[0];
-    if (item && ultima && (!item.visto || item.visto < ultima)) {
-      item.visto = ultima;
-      escribir(lista);
-    }
-    boton.hidden = false;
-    pintar();
-    boton.addEventListener('click', function () {
-      var l = leer() || [];
-      var ya = l.some(function (x) { return x.id === id; });
-      if (ya) l = l.filter(function (x) { return x.id !== id; });
-      else {
-        l.push({
-          id: id, apodo: '', titulo: boton.getAttribute('data-titulo'),
-          expediente: boton.getAttribute('data-expediente'), organo: boton.getAttribute('data-organo'),
-          visto: ultima,
-        });
-      }
-      escribir(l);
-      pintar();
-      eventoGa(ya ? 'quitar_expediente' : 'guardar_expediente', { cantidad: l.length });
-    });
-  }
-
-  // Página /mis-expedientes.
-  var cont = document.getElementById('mis-expedientes');
-  if (!cont) return;
-  var lista = leer();
+  var lista = misCasos.leer();
   cont.textContent = '';
   if (lista === null) {
     cont.appendChild(el('p', null, 'Tu navegador no permite guardar datos de este sitio, así que no se puede armar la lista.'));
@@ -326,14 +462,13 @@ document.addEventListener('click', function (e) {
   }
   if (!lista.length) {
     var vacio = el('div', 'mis-vacio');
-    vacio.appendChild(el('p', null, 'Todavía no guardaste ningún expediente.'));
-    var pasos = el('p', 'nota');
-    pasos.appendChild(document.createTextNode('Busca por nombre en el '));
-    var a = el('a', null, 'buscador');
-    a.href = '/buscar';
-    pasos.appendChild(a);
-    pasos.appendChild(document.createTextNode(', abre el expediente y usa el botón «Guardar en Mis expedientes».'));
-    vacio.appendChild(pasos);
+    var t = el('p');
+    t.appendChild(el('strong', null, 'Todavía no guardas ningún caso.'));
+    vacio.appendChild(t);
+    vacio.appendChild(el('p', null, 'Cuando encuentres el tuyo, toca «Guardar». Aquí lo vas a ver con su último movimiento, y te marcamos lo nuevo cada vez que vuelvas.'));
+    var ir = el('a', 'boton ancho', 'Buscar un expediente');
+    ir.href = '/';
+    vacio.appendChild(ir);
     cont.appendChild(vacio);
     return;
   }
@@ -341,9 +476,15 @@ document.addEventListener('click', function (e) {
   cont.appendChild(el('p', 'nota', 'Cargando…'));
   var max = Number(cont.getAttribute('data-max')) || 100;
   var ids = lista.slice(0, max).map(function (x) { return x.id; }).join(',');
-  fetch('/api/expedientes?ids=' + ids).then(function (r) { return r.json(); }).then(function (datos) {
+  // POST: los números no quedan en la URL ni en el registro del servidor.
+  fetch('/api/expedientes', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'ids=' + encodeURIComponent(ids),
+  }).then(function (r) { return r.json(); }).then(function (datos) {
     var porId = {};
     datos.expedientes.forEach(function (x) { porId[x.id] = x; });
+    novedadesCasos.guardar(lista, datos.expedientes);
     var filas = lista.map(function (x) { return { guardado: x, dato: porId[x.id] }; });
     filas.sort(function (a, b) {
       return ((b.dato && b.dato.ultima_fecha) || '').localeCompare((a.dato && a.dato.ultima_fecha) || '');
@@ -351,11 +492,12 @@ document.addEventListener('click', function (e) {
     cont.textContent = '';
     if (datos.hasta) cont.appendChild(el('p', 'nota', 'Revisamos hasta el boletín del ' + fecha(datos.hasta) + '.'));
     var ol = el('ol', 'mis-lista');
-    // Mismo componente que las listas del sitio (mixins.pug: expedienteItem):
-    // número y órgano, partes, tipo con el último aviso y los avisos al
-    // desplegar. Arriba, el nombre que le pone la persona y si hay novedades.
+    // Mismo orden que la tarjeta de resultado (mixins.pug: expedienteItem):
+    // partes, juzgado y número, último movimiento. Arriba, el nombre que le
+    // pone la persona y si hay novedades.
     filas.forEach(function (f) {
-      var g = f.guardado, d = f.dato || {};
+      var g = f.guardado;
+      var d = f.dato || {};
       var li = el('li', 'mis-item');
       var art = el('article', 'exp-item');
       var apodoId = 'apodo-' + g.id;
@@ -369,35 +511,17 @@ document.addEventListener('click', function (e) {
       apodo.placeholder = 'Ponle un nombre (opcional)';
       apodo.value = g.apodo || '';
       apodo.addEventListener('change', function () {
-        var l = leer() || [];
+        var l = misCasos.leer() || [];
         l.forEach(function (x) { if (x.id === g.id) x.apodo = apodo.value.trim(); });
-        escribir(l);
+        misCasos.escribir(l);
       });
       cab.appendChild(etiqueta);
       cab.appendChild(apodo);
-      if (d.ultima_fecha && (!g.visto || d.ultima_fecha > g.visto)) cab.appendChild(el('span', 'mis-nuevo', 'Nuevo aviso'));
+      if (d.ultima_fecha && (!g.visto || d.ultima_fecha > g.visto)) cab.appendChild(el('span', 'mis-nuevo', 'Nuevo movimiento'));
       art.appendChild(cab);
-
-      var header = el('header');
-      var num = el(d.encontrado ? 'a' : 'span', 'exp-item-num', 'Exp. ' + (d.expediente || g.expediente || '—'));
-      if (d.encontrado) num.href = d.href;
-      header.appendChild(num);
-      // Orden fijo: expediente, tipo de juicio, juzgado, secretaría.
-      if (d.tipo) header.appendChild(el('span', 'exp-item-tipo', d.tipo));
-      header.appendChild(el('span', 'exp-item-organo', [d.organo || g.organo, d.secretaria].filter(Boolean).join(' · ')));
-      var u = d.ultimo_aviso || {};
-      if (d.sentencia) {
-        var marca = el('span', 'marca-sentencia');
-        var et = el('span', 'actuacion act-sentencia', 'Sentencia ' + fecha(d.sentencia).replace('.', ''));
-        et.title = 'Sentencia publicada en el boletín del ' + fecha(d.sentencia);
-        marca.appendChild(et);
-        header.appendChild(marca);
-      }
-      art.appendChild(header);
 
       var partes = el('div', 'exp-item-partes');
       if (d.encontrado && d.demandada) {
-        // Misma etiqueta "vs" que en el resto del sitio (mixins.pug: vs).
         partes.appendChild(el('b', null, d.actora));
         partes.appendChild(document.createTextNode(' '));
         var vs = el('span', 'vs', 'vs.');
@@ -410,30 +534,31 @@ document.addEventListener('click', function (e) {
       }
       art.appendChild(partes);
 
+      var idl = el('p', 'exp-item-id');
+      idl.appendChild(el('span', 'exp-item-organo', [d.organo || g.organo, d.secretaria].filter(Boolean).join(' · ')));
+      if (d.tipo) idl.appendChild(el('span', 'exp-item-tipo', d.tipo));
+      var num = el(d.encontrado ? 'a' : 'span', 'exp-item-num', 'Exp. ' + (d.expediente || g.expediente || '—'));
+      if (d.encontrado) num.href = d.href;
+      idl.appendChild(num);
+      art.appendChild(idl);
+
+      var u = d.ultimo_aviso || {};
       if (d.ultima_fecha) {
-        var meta = el('p', 'exp-item-meta');
-        meta.appendChild(el('span', null, d.avisos > 1 ? d.avisos + ' avisos · último:' : 'Aviso:'));
-        meta.appendChild(el('span', null, fecha(d.ultima_fecha)));
+        var meta = el('p', 'exp-item-ultimo');
+        meta.appendChild(el('span', null, 'Último movimiento: ' + fecha(d.ultima_fecha)));
         if (u.etiqueta) meta.appendChild(el('span', 'actuacion ' + (u.clase || ''), u.etiqueta));
-        if (u.descripcion && u.descripcion !== u.etiqueta) meta.appendChild(el('span', 'lt-desc', u.descripcion));
-        if (u.extra) meta.appendChild(el('span', 'lt-extra', u.extra));
+        if (d.sentencia) {
+          var et = el('span', 'actuacion act-sentencia', 'Sentencia ' + fecha(d.sentencia).replace('.', ''));
+          et.title = 'Sentencia publicada en el boletín del ' + fecha(d.sentencia);
+          meta.appendChild(et);
+        }
         art.appendChild(meta);
-      }
-      if (d.encontrado && d.avisos > 1) {
-        var det = el('details', 'exp-avisos');
-        det.setAttribute('data-expediente', g.id);
-        det.appendChild(el('summary', null, 'Ver los ' + d.avisos + ' avisos'));
-        var lista = el('div', 'exp-avisos-lista');
-        var enFicha = el('a', null, 'Ver los avisos en la ficha del expediente');
-        enFicha.href = d.href;
-        lista.appendChild(enFicha);
-        det.appendChild(lista);
-        art.appendChild(det);
       }
       var quitar = el('button', 'boton-borde mis-quitar', 'Quitar');
       quitar.type = 'button';
       quitar.addEventListener('click', function () {
-        escribir((leer() || []).filter(function (x) { return x.id !== g.id; }));
+        misCasos.escribir((misCasos.leer() || []).filter(function (x) { return x.id !== g.id; }));
+        eventoGa('quitar_expediente', { desde: 'mis_casos' });
         li.remove();
       });
       art.appendChild(quitar);
@@ -441,8 +566,224 @@ document.addEventListener('click', function (e) {
       ol.appendChild(li);
     });
     cont.appendChild(ol);
+    if (window.__ofrecerInstalar) window.__ofrecerInstalar('mis_casos');
   }).catch(function () {
     cont.textContent = 'No se pudo cargar la lista. Prueba de nuevo en un rato.';
+  });
+})();
+
+// Menú "Más" del celular: ventana modal (<dialog> con showModal, que encierra
+// el foco, deja inerte el fondo y cierra con Escape). Se cierra también con
+// Cerrar o tocando el fondo, y el foco vuelve al botón (lo hace el navegador).
+(function () {
+  var boton = document.querySelector('.abrir-mas');
+  var panel = document.getElementById('menu-mas');
+  if (!boton || !panel || typeof panel.showModal !== 'function') return;
+  boton.addEventListener('click', function () {
+    panel.showModal();
+    boton.setAttribute('aria-expanded', 'true');
+    eventoGa('menu_mas');
+  });
+  panel.addEventListener('close', function () { boton.setAttribute('aria-expanded', 'false'); });
+  panel.querySelector('.cerrar-mas').addEventListener('click', function () { panel.close(); });
+  // Un clic en el fondo (fuera de la caja) llega con el dialog como destino.
+  panel.addEventListener('click', function (e) {
+    if (e.target !== panel) return;
+    var r = panel.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) panel.close();
+  });
+})();
+
+// Filtros plegados en el celular.
+(function () {
+  var boton = document.querySelector('.abrir-filtros');
+  var filtros = document.getElementById('filtros');
+  if (!boton || !filtros) return;
+  boton.addEventListener('click', function () {
+    var abre = !filtros.classList.contains('abiertos');
+    filtros.classList.toggle('abiertos', abre);
+    boton.setAttribute('aria-expanded', abre ? 'true' : 'false');
+    if (abre) filtros.querySelector('select').focus();
+  });
+})();
+
+// Precarga de la búsqueda: mientras el server busca (las búsquedas por
+// nombre tardan de 5 a 20 segundos), la página muestra un esqueleto de
+// tarjetas y un mensaje que cambia con la espera, con opción de cancelar.
+(function () {
+  var MENSAJES = [
+    [0, 'Buscando «%q» en todos los boletines desde 2016…'],
+    [4000, 'Los nombres comunes tardan más. Seguimos buscando…'],
+    [10000, 'Ya casi. Las búsquedas largas pueden tardar hasta 20 segundos.'],
+  ];
+  var timers = [];
+  var inicio = 0;
+
+  function precarga() {
+    var p = document.getElementById('precarga');
+    if (p) return p;
+    // La portada no tiene el bloque: se arma uno igual debajo del formulario.
+    var tpl = document.createElement('div');
+    tpl.id = 'precarga';
+    tpl.className = 'precarga';
+    tpl.hidden = true;
+    tpl.innerHTML = '<p id="precarga-estado" class="precarga-estado" role="status" aria-live="polite"></p>'
+      + '<ol class="esqueleto" aria-hidden="true"><li><span class="esq-linea larga"></span><span class="esq-linea"></span><span class="esq-linea corta"></span></li>'
+      + '<li><span class="esq-linea larga"></span><span class="esq-linea"></span><span class="esq-linea corta"></span></li></ol>'
+      + '<p><a class="cancelar-busqueda" href="#">Cancelar la búsqueda</a></p>';
+    var hero = document.querySelector('.portada-hero') || document.querySelector('main');
+    hero.appendChild(tpl);
+    return tpl;
+  }
+
+  function terminar() {
+    timers.forEach(clearTimeout);
+    timers = [];
+    document.documentElement.classList.remove('buscando');
+    var p = document.getElementById('precarga');
+    if (p) p.hidden = true;
+    var botones = document.querySelectorAll('button[aria-busy="true"]');
+    for (var i = 0; i < botones.length; i++) {
+      botones[i].removeAttribute('aria-busy');
+      botones[i].textContent = botones[i].getAttribute('data-texto') || 'Buscar';
+    }
+  }
+
+  document.addEventListener('submit', function (e) {
+    var f = e.target;
+    if (!f.matches || !f.matches('form[role="search"]')) return;
+    var campo = f.querySelector('input[name="q"]');
+    var q = campo ? campo.value.trim() : '';
+    if (!q) return;
+    var p = precarga();
+    var estado = p.querySelector('.precarga-estado');
+    inicio = Date.now();
+    document.documentElement.classList.add('buscando');
+    p.hidden = false;
+    MENSAJES.forEach(function (m) {
+      timers.push(setTimeout(function () { estado.textContent = m[1].replace('%q', q); }, m[0]));
+    });
+    eventoGa('busqueda_espera_inicio');
+  });
+
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a.cancelar-busqueda');
+    if (!a) return;
+    e.preventDefault();
+    if (window.stop) window.stop();
+    eventoGa('busqueda_cancelada', { segundos: Math.round((Date.now() - inicio) / 1000) });
+    terminar();
+  });
+
+  // Al volver con "atrás", la página guardada puede tener la precarga puesta.
+  window.addEventListener('pageshow', function (e) { if (e.persisted) terminar(); });
+})();
+
+// Al volver del PDF en el celular (se abrió en otra pestaña): una barra
+// ofrece guardar el expediente, el momento de mayor intención.
+(function () {
+  var barra = document.getElementById('pdf-vuelta');
+  if (!barra) return;
+  var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  var pendiente = null;
+
+  window.__pdfVuelta = function (a) {
+    // El botón Guardar del mismo expediente: el de la tarjeta o el de la ficha.
+    var tarjeta = a.closest('.exp-item');
+    var guardar = (tarjeta && tarjeta.querySelector('button.boton-guardar')) || document.querySelector('.bloque-guardar button.boton-guardar');
+    pendiente = { a: a, guardar: guardar };
+  };
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState !== 'visible' || !pendiente) return;
+    var a = pendiente.a;
+    var guardar = pendiente.guardar;
+    pendiente = null;
+    var f = a.getAttribute('data-fecha') || '';
+    var pagina = a.getAttribute('data-pagina');
+    var partes = f.split('-');
+    var cuando = partes.length === 3 ? ' del ' + Number(partes[2]) + ' de ' + MESES[Number(partes[1]) - 1] : '';
+    var yaGuardado = !guardar || guardar.getAttribute('aria-pressed') === 'true';
+    document.getElementById('pdf-vuelta-texto').textContent = 'Abriste el boletín' + cuando + (pagina ? ', página ' + pagina : '') + '.'
+      + (yaGuardado ? '' : ' ¿Quieres guardar este expediente en Mis casos?');
+    var boton = barra.querySelector('.boton-guardar-vuelta');
+    boton.hidden = yaGuardado;
+    if (!yaGuardado) {
+      boton.onclick = function () {
+        guardar.click();
+        boton.hidden = true;
+        document.getElementById('pdf-vuelta-texto').textContent = 'Listo: está en Mis casos.';
+      };
+    }
+    barra.hidden = false;
+    eventoGa('vuelta_pdf', { guardado: yaGuardado ? 'si' : 'no' });
+  });
+  barra.querySelector('.cerrar-vuelta').addEventListener('click', function () { barra.hidden = true; });
+})();
+
+// App instalable (PWA). Mide tres cosas en GA:
+// - pwa_ofrecida, pwa_instalar_click, pwa_instalar_resultado: el pedido
+//   propio, cuando hay al menos un caso guardado.
+// - pwa_instalada: el navegador avisa que se instaló (por el pedido propio
+//   o por el menú del navegador).
+// - pwa_abierta: una vez por sesión, si la visita es desde la app (además,
+//   todos los eventos llevan modo=app|web, ver eventoGa).
+(function () {
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    navigator.serviceWorker.register('/sw.js').catch(function () {});
+  }
+  var enApp = document.documentElement.classList.contains('modo-app');
+  if (enApp) {
+    try {
+      if (!sessionStorage.getItem('pwa-abierta')) {
+        sessionStorage.setItem('pwa-abierta', '1');
+        eventoGa('pwa_abierta', { origen: new URLSearchParams(location.search).get('origen') || 'interna' });
+      }
+    } catch (err) { /* sin sessionStorage */ }
+  }
+
+  var aviso = document.getElementById('instalar-app');
+  var pedido = null;
+  var NO = 'boletin-instalar-no';
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    pedido = e;
+    if (window.__ofrecerInstalar) window.__ofrecerInstalar('carga');
+  });
+  window.addEventListener('appinstalled', function () {
+    eventoGa('pwa_instalada');
+    if (aviso) aviso.hidden = true;
+  });
+
+  // Se ofrece solo con un caso guardado, una vez cada 30 días si dijo que no.
+  window.__ofrecerInstalar = function (desde) {
+    if (!pedido || !aviso || enApp) return;
+    var casos = (misCasos.leer() || []).length;
+    if (!casos) return;
+    try {
+      var no = Number(localStorage.getItem(NO)) || 0;
+      if (Date.now() - no < 30 * 864e5) return;
+    } catch (err) { return; }
+    if (!aviso.hidden) return;
+    aviso.hidden = false;
+    eventoGa('pwa_ofrecida', { desde: desde, cantidad: casos });
+  };
+  if (!aviso) return;
+  aviso.querySelector('.instalar-si').addEventListener('click', function () {
+    if (!pedido) return;
+    eventoGa('pwa_instalar_click');
+    pedido.prompt();
+    pedido.userChoice.then(function (r) {
+      eventoGa('pwa_instalar_resultado', { resultado: r.outcome });
+      if (r.outcome !== 'accepted') { try { localStorage.setItem(NO, String(Date.now())); } catch (err) { /* nada */ } }
+    });
+    pedido = null;
+    aviso.hidden = true;
+  });
+  aviso.querySelector('.instalar-no').addEventListener('click', function () {
+    try { localStorage.setItem(NO, String(Date.now())); } catch (err) { /* nada */ }
+    eventoGa('pwa_rechazada');
+    aviso.hidden = true;
   });
 })();
 
@@ -459,7 +800,20 @@ document.addEventListener('click', function (e) {
   var leer = function (clave) { try { return localStorage.getItem(clave); } catch (err) { return null; } };
   var caja = document.getElementById('intencion');
   var reoferta = document.getElementById('reoferta');
-  if (caja && raiz.classList.contains('js') && !raiz.classList.contains('intencion-vista')) eventoGa('intencion_mostrada');
+  if (caja && raiz.classList.contains('js') && !raiz.classList.contains('intencion-vista')) {
+    eventoGa('intencion_mostrada');
+    // Una sola vez por navegador, aunque no se responda: se marca cuando la
+    // franja entra en pantalla y head.pug la oculta en las páginas siguientes.
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(function (entradas, obs) {
+        if (!entradas.some(function (x) { return x.isIntersecting; })) return;
+        guardar('boletin-intencion-mostrada', String(Date.now()));
+        obs.disconnect();
+      }).observe(caja);
+    } else {
+      guardar('boletin-intencion-mostrada', String(Date.now()));
+    }
+  }
   if (reoferta && raiz.classList.contains('entrevista-reofrecer')) {
     guardar('boletin-reofrecida', String(Date.now()));
     eventoGa('intencion_reofrecida');
@@ -474,7 +828,7 @@ document.addEventListener('click', function (e) {
       eventoGa('intencion', { valor: opcion.getAttribute('data-valor') });
       caja.querySelector('.intencion-pregunta').hidden = true;
       caja.querySelector('.intencion-gracias').hidden = false;
-      caja.querySelector('textarea').focus();
+      caja.querySelector('input[name=encontro]').focus();
       return;
     }
     var cerrar = e.target.closest('.intencion-cerrar');
@@ -498,7 +852,7 @@ document.addEventListener('click', function (e) {
       var destino = document.getElementById(abrir.getAttribute('aria-controls'));
       destino.hidden = !destino.hidden;
       abrir.setAttribute('aria-expanded', String(!destino.hidden));
-      if (!destino.hidden) destino.querySelector('textarea').focus();
+      if (!destino.hidden) destino.querySelector('input[name=encontro]').focus();
       return;
     }
     var no = e.target.closest('.entrevista-no');
@@ -519,6 +873,14 @@ document.addEventListener('click', function (e) {
     eventoGa('opinion_empezada', { lugar: form.getAttribute('data-lugar') });
   });
 
+  // "¿Encontraste lo que buscabas?" va a GA al tocar la opción, aunque no se
+  // envíe el formulario: es la medida para comparar con el rediseño.
+  document.addEventListener('change', function (e) {
+    var opcion = e.target;
+    if (opcion.name !== 'encontro' || !opcion.closest || !opcion.closest('form.opinion')) return;
+    eventoGa('encontro', { valor: opcion.value, lugar: opcion.closest('form.opinion').getAttribute('data-lugar') });
+  });
+
   document.addEventListener('submit', function (e) {
     var form = e.target;
     if (!form.matches || !form.matches('form.opinion') || typeof fetch !== 'function') return;
@@ -528,7 +890,8 @@ document.addEventListener('click', function (e) {
     var mostrarError = function (texto) { error.textContent = texto; error.hidden = false; };
     var valor = function (nombre) { return form.elements[nombre].value.trim(); };
     var conContacto = !!(valor('nombre') || valor('contacto'));
-    if (!valor('bueno') && !valor('falta')) return mostrarError('Escribe algo en al menos uno de los dos campos.');
+    var encontro = form.querySelector('input[name=encontro]:checked');
+    if (!encontro && !valor('falta')) return mostrarError('Responde si encontraste lo que buscabas o escribe qué te faltó.');
     if (conContacto && !form.elements.acepto.checked) return mostrarError('Para dejarnos tus datos, marca que aceptas que te contactemos.');
     var intencion = leer('boletin-intencion');
     if (intencion && intencion !== 'cerrada') form.elements.intencion.value = intencion;
@@ -543,7 +906,7 @@ document.addEventListener('click', function (e) {
     }).then(function (r) { return r.json(); }).then(function (r) {
       if (!r.ok) { var x = new Error(r.mensaje); x.delServer = true; throw x; }
       guardar('boletin-entrevista', 'si');
-      eventoGa('opinion_enviada', { lugar: lugar, con_contacto: conContacto ? 'si' : 'no' });
+      eventoGa('opinion_enviada', { lugar: lugar, con_contacto: conContacto ? 'si' : 'no', encontro: encontro ? encontro.value : 'sin_respuesta' });
       form.hidden = true;
       var gracias = form.nextElementSibling;
       gracias.hidden = false;
@@ -557,5 +920,17 @@ document.addEventListener('click', function (e) {
       boton.disabled = false;
       boton.textContent = 'Enviar';
     });
+  });
+})();
+
+// Correos protegidos (mixin correo de chrome.pug): la dirección se arma acá,
+// no está en el HTML.
+(function () {
+  var al = function (t) { return (t || '').split('').reverse().join(''); };
+  document.querySelectorAll('a.correo[data-u]').forEach(function (a) {
+    var dir = al(a.getAttribute('data-u')) + '\u0040' + al(a.getAttribute('data-d'));
+    var asunto = a.getAttribute('data-asunto');
+    a.href = 'mailto:' + dir + (asunto ? '?subject=' + encodeURIComponent(asunto) : '');
+    if (!a.hasAttribute('data-texto')) a.textContent = dir;
   });
 })();

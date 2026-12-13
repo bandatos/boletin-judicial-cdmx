@@ -1,0 +1,35 @@
+//- Globos de ayuda (+ayuda, +conAyuda). Los incluyen chrome.pug y mixins.pug.
+//- Los id de los globos se numeran por página (no al azar), así el HTML de una
+//- página es siempre el mismo y sirve el ETag.
+- var contadorAyuda = contadorAyuda || 0
+//- Globos de ayuda, en lugar del atributo title (no se ve al tocar ni con el
+//- teclado). Adaptados de +abAyuda de abrimos-web-modules (Abrimos.info,
+//- commit ab27cf4): mismo marcado y mismo ayuda.js, sin sus íconos.
+//- Un globo nunca es el único lugar de un dato importante.
+//- +rolIcono(rol): flecha del lado del juicio, en todo el sitio. Actora →
+//- (demanda a otra parte), demandada ← (la demandan). Íconos de
+//- abrimos-web-modules (lib/iconos, Lucide). Decorativa: el texto de al lado
+//- dice el rol; sin texto, pasar la etiqueta.
+mixin rolIcono(rol, etiqueta)
+  span.rol-icono(class=`rol-${rol}`)!= icono(rol === 'actora' ? 'flecha-derecha' : 'flecha-izquierda', etiqueta ? { etiqueta } : undefined)
+
+//- +ayuda(texto, etiqueta): botón "i" con una explicación extra.
+mixin ayuda(texto, etiqueta)
+  - const idAyuda = 'ayuda-' + (++contadorAyuda)
+  span.ab-ayuda.ab-ayuda--info(data-ab-ayuda data-ab-pos="arriba")
+    button.ab-ayuda__boton(type="button" aria-label=etiqueta || 'Más información' aria-describedby=idAyuda)
+      span.ab-ayuda__i(aria-hidden="true") i
+    span.ab-ayuda__globo(id=idAyuda role="tooltip")
+      span.ab-ayuda__texto= texto
+
+//- +conAyuda(texto, { posicion, foco }): el bloque (un enlace o un botón con
+//- su texto) muestra el globo al pasar el mouse, con el foco y al tocar.
+//- ayuda.js lo enlaza con aria-describedby. foco: true para un bloque que no
+//- es un control (una etiqueta), así se puede abrir con el teclado.
+mixin conAyuda(texto, opts)
+  - const o = opts || {}
+  - const idAyuda = 'ayuda-' + (++contadorAyuda)
+  span.ab-ayuda(data-ab-ayuda data-ab-pos=o.posicion || 'arriba' tabindex=o.foco ? 0 : null aria-describedby=o.foco ? idAyuda : null)
+    block
+    span.ab-ayuda__globo(id=idAyuda role="tooltip")
+      span.ab-ayuda__texto= texto

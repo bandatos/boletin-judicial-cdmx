@@ -52,6 +52,14 @@ boletinjudicial.bandatos.org. Lo anterior está en el historial de git.
 
 <!-- novedades -->
 
+## 2026-12-13
+
+- Mis expedientes ahora se llama Mis casos, y te avisa en el menú y en la portada si alguno tuvo movimientos nuevos.
+- Desde la portada llegas en un toque al último boletín publicado.
+- En la búsqueda ves los filtros que aplicaste y los quitas con un clic.
+- Nuevo diseño, más claro y cómodo en el celular, que también se usa con teclado y lector de pantalla.
+- Al contarnos tu experiencia, ahora te preguntamos si encontraste lo que buscabas.
+
 ## 2026-11-15
 
 - Puedes contarnos tu experiencia sin salir del sitio: en la búsqueda, las fichas, el panel del PDF o desde el pie.

@@ -9,6 +9,14 @@ const views = require('./views');
 const { serveStatic } = require('./static-server');
 const { logRequest } = require('./logger');
 const db = require('./db');
+const ocultar = require('./ocultar');
+const limitador = require('./limitador');
+const seguridad = require('./seguridad');
+const { paginaReintento } = require('./reintento');
+
+// Errores de la base (archivo que no está, en reemplazo o bloqueado): son
+// pasajeros, así que van como 503 con la página que se recarga sola.
+const esErrorDeBase = err => /^SQLITE_/.test(err && err.code || '') || /unable to open database|database is locked/i.test(err && err.message || '');
 
 // Caché del HTML renderizado (las fichas de persona y las búsquedas grandes
 // tardan hasta un segundo; repetidas salen de acá). Solo GET con 200 o 404,
@@ -20,10 +28,12 @@ let generacionCache = null;
 const usarCache = process.env.NODE_ENV === 'production';
 
 function desdeCache(clave) {
-  if (generacionCache !== db.getGeneracion()) {
+  // Se vacía si cambia la base o la lista de personas ocultas.
+  const gen = `${db.getGeneracion()}.${ocultar.getGeneracion()}`;
+  if (generacionCache !== gen) {
     cacheHtml.clear();
     bytesCache = 0;
-    generacionCache = db.getGeneracion();
+    generacionCache = gen;
   }
   const r = cacheHtml.get(clave);
   if (r) { cacheHtml.delete(clave); cacheHtml.set(clave, r); } // más reciente al final
@@ -94,7 +104,11 @@ function leerCuerpo(req) {
       if (tam > MAX_CUERPO) { reject(Object.assign(new Error('cuerpo grande'), { status: 413 })); req.destroy(); return; }
       partes.push(c);
     });
-    req.on('end', () => resolve(Object.fromEntries(new URLSearchParams(Buffer.concat(partes).toString('utf8')))));
+    req.on('end', () => {
+      // El crudo queda para los que no son formularios (reportes de la CSP, en JSON).
+      req.cuerpoCrudo = Buffer.concat(partes).toString('utf8');
+      resolve(Object.fromEntries(new URLSearchParams(req.cuerpoCrudo)));
+    });
     req.on('error', reject);
   });
 }
@@ -141,6 +155,17 @@ async function requestListener(req, res) {
     const clave = req.method === 'GET' && route.handler !== 'health' ? `${url.pathname}${url.search}` : null;
     let result = usarCache && clave ? desdeCache(clave) : null;
     if (!result) {
+      // Límite por IP en las rutas caras (lib/limitador.js). Lo que sale de
+      // la caché no cuenta: no le cuesta nada al server.
+      const espera = route.limite && limitador.activo && limitador.revisar(route.limite, req);
+      if (espera) {
+        paginaReintento(res, {
+          status: 429, retryAfter: espera,
+          titulo: 'Muchas búsquedas seguidas',
+          mensaje: `Hiciste muchas búsquedas en poco tiempo. Espera ${espera} segundos y lo intentamos de nuevo solos.`,
+        });
+        return;
+      }
       if (route.viewType === 'function') {
         result = await views[route.handler](req, params);
       } else if (route.viewType === 'template') {
@@ -148,13 +173,18 @@ async function requestListener(req, res) {
       } else {
         result = { status: 500, html: 'viewType desconocido' };
       }
-      if (result.status === 200 && result.html && !(result.headers || {})['Content-Type']) {
-        result.etag = etagDe(result.html);
+      // Nombres de personas que pidieron no aparecer (lib/ocultar.js).
+      // Y correos sueltos, para que no los junten los recolectores.
+      if (result.html) result.html = ocultar.protegerCorreos(ocultar.aplicar(result.html));
+      if (result.html && !(result.headers || {})['Content-Type']) {
+        // HTML: CSP con los hashes de sus scripts en línea (lib/seguridad.js).
+        result.headers = { ...(result.headers || {}), ...seguridad.encabezadosHtml(result.html) };
+        if (result.status === 200) result.etag = etagDe(result.html);
       }
       if (usarCache && clave && (result.status === 200 || result.status === 404)) aCache(clave, result);
     }
 
-    const headers = { 'Content-Type': 'text/html; charset=utf-8', ...(result.headers || {}) };
+    const headers = { 'Content-Type': 'text/html; charset=utf-8', ...seguridad.encabezadosComunes(req), ...(result.headers || {}) };
     if (result.etag) {
       headers.ETag = result.etag;
       headers['Cache-Control'] = CACHE_CONTROL_HTML;
@@ -168,7 +198,11 @@ async function requestListener(req, res) {
     res.end(result.html || '');
   } catch (err) {
     console.error(err);
-    res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+    if (esErrorDeBase(err)) {
+      paginaReintento(res, { status: 503, retryAfter: 30 });
+      return;
+    }
+    if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Error interno');
   }
 }

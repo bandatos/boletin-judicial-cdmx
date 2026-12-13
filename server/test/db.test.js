@@ -82,12 +82,89 @@ test('getExpedienteById con id inexistente devuelve null', () => {
   assert.equal(db.getExpedienteById(99999), null);
 });
 
-test('getExpedienteById cuenta cuántos avisos comparten tipo y juzgado', () => {
+test('getExpedienteById cuenta casos del juzgado y junta secretarías y otros nombres', () => {
   const exp = db.getExpedienteById(2);
-  // Sucesorio Familiar aparece en id 1 y 2 (mismo expediente, 2 avisos).
-  assert.equal(exp.mismoTipo, 2);
-  // TRIGÉSIMO DE LO FAMILIAR también solo en esos 2.
-  assert.equal(exp.mismoJuzgado, 2);
+  // TRIGÉSIMO DE LO FAMILIAR: un solo caso (ids 1 y 2, mismo número). La
+  // base de prueba no tiene resumen_casos: se cuenta al momento y sin
+  // número por tipo.
+  assert.equal(exp.casosDelOrgano, 1);
+  assert.equal(exp.casosDelTipo, null);
+  assert.ok(Array.isArray(exp.secretarias) && exp.secretarias.length >= 1);
+  assert.deepEqual(exp.otrosNombres, []);
+});
+
+test('nombreParte, limpiarDescripcion y nombreOrgano', () => {
+  const a = require('../lib/actuaciones');
+  assert.equal(a.nombreParte('Rosa su Sucesión Cruz Bautista'), 'Sucesión de Rosa Cruz Bautista');
+  assert.equal(a.nombreParte('Rosales Vargas Leonardo su Sucesión'), 'Sucesión de Rosales Vargas Leonardo');
+  assert.equal(a.nombreParte('Pérez Juan hoy su Sucesión'), 'Pérez Juan hoy su Sucesión');
+  assert.equal(a.limpiarDescripcion('Dada Nueva Cuenta Y', {}), 'Dada Nueva Cuenta Y');
+  assert.deepEqual(a.separarMarca('Dada Nueva Cuenta Y'), { texto: 'Dada Nueva Cuenta', marca: 'Y' });
+  assert.deepEqual(a.separarMarca('Recogen Doctos. Mm'), { texto: 'Recogen Doctos.', marca: 'Mm' });
+  assert.equal(a.separarMarca('Vista Al M. P').marca, null);
+  assert.equal(a.separarMarca('Inc. de G y C').marca, null);
+  assert.equal(a.separarMarca('Vista Mp').marca, null);
+  assert.equal(a.limpiarDescripcion('Aud. 801', { tipo_actuacion: 'audiencia' }), 'art. 801 del Código de Procedimientos Civiles');
+  assert.equal(a.limpiarDescripcion('Aud. 10 Hrs', { tipo_actuacion: 'audiencia' }), 'Aud. 10 Hrs');
+  assert.equal(a.nombreOrgano('TRIGÉSIMO SEGUNDO DE LO FAMILIAR'), 'Juzgado Trigésimo Segundo de lo Familiar');
+  assert.equal(a.nombreOrgano('PRIMERA SALA CIVIL'), 'Primera Sala Civil');
+});
+
+test('nombreParte limpia lo que el parser pega al nombre y respeta las iniciales', () => {
+  const a = require('../lib/actuaciones');
+  const casos = {
+    'Amp. Banco Azteca S. A': 'Banco Azteca S. A',
+    'no Publ. Pérez Juan': 'Pérez Juan',
+    'P. INFONAVIT': 'INFONAVIT',
+    'Cuarta. García Luis': 'García Luis',
+    'del 15. López Ana': 'López Ana',
+    'Promov. por Martínez Rosa': 'Martínez Rosa',
+    'Hernández Ana Ord. Civil': 'Hernández Ana',
+    'Gómez Luis Especial Hipotecario': 'Gómez Luis',
+    'Ramos Juan su Suc.': 'Sucesión de Ramos Juan',
+    // Iniciales y abreviaturas de nombre que son parte del nombre.
+    'J. P. Morgan Grupo Financiero': 'J. P. Morgan Grupo Financiero',
+    'Ma. Elena Ríos': 'Ma. Elena Ríos',
+    'J. Jesús Torres': 'J. Jesús Torres',
+  };
+  for (const [entra, sale] of Object.entries(casos)) assert.equal(a.nombreParte(entra), sale, entra);
+});
+
+test('limpiarCuaderno pone las fechas legibles', () => {
+  const a = require('../lib/actuaciones');
+  assert.equal(a.limpiarCuaderno('no Publ. del 2018- 02- 07'), 'no Publ. del 7 feb. 2018');
+});
+
+test('mismoNombre tolera cortes y erratas del parser, no nombres distintos', () => {
+  const a = require('../lib/actuaciones');
+  const m = (x, y) => a.mismoNombre(a.claveNombre(x), a.claveNombre(y));
+  assert.ok(m('Cerda Campos Eduardo su Sucesión', 'Cerda Campos Eduardo su sucesión'));
+  assert.ok(m('Pérez', 'Pérez López Juan'));
+  assert.ok(m('Banco Santandr México, S. A.', 'Banco Santander México S. A.'));
+  assert.ok(!m('Cuevas López Pedro', 'Cruz Bautista Rosa'));
+  assert.ok(!m('Cuevas López Pedro', ''));
+});
+
+test('acuerdos: un año tomado como cantidad no se muestra', () => {
+  const a = require('../lib/actuaciones');
+  assert.equal(a.actuacion({ num_acdos: 2019, tipo_actuacion: 'acuerdo' }), 'Acuerdo');
+  assert.equal(a.actuacion({ num_acdos: 3, tipo_actuacion: 'acuerdo' }), '3 acuerdos');
+});
+
+test('resumen: admisión antes de la sentencia, sin Secreto y apelación sin tipo', () => {
+  const { resumenExpediente } = require('../lib/resumenes');
+  const texto = r => r.flat().map(x => x.t).join(' ');
+  const av = [
+    { id: 1, fecha_iso: '2023-01-10', tipo_acuerdo: 'admision' },
+    { id: 2, fecha_iso: '2023-06-10', tipo_actuacion: 'sentencia_definitiva' },
+    { id: 3, fecha_iso: '2023-08-10', tipo_acuerdo: 'admision' },
+  ];
+  const r = texto(resumenExpediente({ juzgado: 'DÉCIMO CIVIL', tipo_juicio_norm: 'Ordinario Civil', actora: 'Secreto', demandada: 'Ruiz Eva', avisos: av }, '2023-09-01'));
+  assert.match(r, /El 10 de enero de 2023 el juzgado admitió la demanda/);
+  assert.doesNotMatch(r, /agosto de 2023 el juzgado admitió/);
+  assert.doesNotMatch(r, /Secreto/);
+  const s = texto(resumenExpediente({ sala: 'PRIMERA SALA CIVIL', actora: 'A B C', demandada: 'D E F', avisos: av.slice(0, 1) }, '2023-09-01'));
+  assert.match(s, /se tramita una apelación entre A B C y D E F/);
 });
 
 test('searchEntradas también filtra por juzgado', () => {

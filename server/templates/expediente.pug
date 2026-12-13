@@ -2,10 +2,14 @@ include head.pug
 include chrome.pug
 include mixins.pug
 
-- var titulo = expediente.demandada ? `${expediente.actora} vs. ${expediente.demandada}` : expediente.actora
+//- "Secreto" es lo que publica el boletín en lugar de los nombres.
+- var actoraFicha = /^secreto$/i.test(expediente.actora || '') ? 'Secreto (el boletín no publica los nombres)' : nombreParte(expediente.actora)
+- var demandadaFicha = nombreParte(expediente.demandada)
+- var titulo = demandadaFicha ? `${actoraFicha} vs. ${demandadaFicha}` : actoraFicha
 - var ultimo = expediente.avisos[0]
 - var organo = expediente.sala || expediente.juzgado
-- var referencia = [organo, `${expediente.sala ? 'toca' : 'expediente'} ${expediente.expediente}`].filter(Boolean).join(', ')
+- var organoTexto = nombreOrgano(organo)
+- var referencia = [organoTexto, `${expediente.sala ? 'toca' : 'expediente'} ${expediente.expediente}`].filter(Boolean).join(', ')
 - var sentencias = expediente.avisos.filter(esSentenciaFinal)
 - var hayTiposAcuerdo = expediente.avisos.some(a => a.tipo_acuerdo)
 - var hayInterlocutoria = expediente.avisos.some(a => a.tipo_actuacion === 'sentencia_interlocutoria')
@@ -15,95 +19,112 @@ include mixins.pug
   main#contenido
 
     .container.expediente-view
-      p
-        a(href="/buscar" title="Vuelve al buscador del Boletín Judicial") ← Volver al buscador
+      p.volver
+        a(href="/buscar") ← Buscar otro
 
-      h1.expediente-titulo
-        = expediente.actora
-        if expediente.demandada
-          +vs()
-          = expediente.demandada
-
-      //- Cabecera: qué expediente es (número, órgano con secretaría, tipo), su
-      //- sentencia si la tiene, y una sola fila de acciones: las del sitio
-      //- (copiar, guardar, correo) y las de afuera (Mi Tribunal, orientación).
+      //- Rediseño 2026-11, orden en el celular: número y juzgado (lo que se
+      //- anota), partes, último movimiento, PDF y Guardar, resumen, datos,
+      //- qué pasó, qué puedes hacer ahora y, al final, la pregunta del equipo.
       - var primero = expediente.avisos[expediente.avisos.length - 1]
       - var sentFicha = sentencias[0]
       - var conVersion = sentencias.find(a => a.sentencia_publica)
-      - var secretaria = expediente.secretaria ? expediente.secretaria.replace(/^SECRETAR[IÍ]A\s*/i, '').replace(/[“”"]/g, '').trim() : null
-      section.exp-cab(aria-labelledby="titulo-numero")
-        .exp-id
-          span#titulo-numero.exp-etq= expediente.sala ? 'Toca' : 'Expediente'
-          strong.exp-num= expediente.expediente
-        //- Orden fijo en todo el sitio: expediente, tipo de juicio,
-        //- juzgado, secretaría.
-        dl.exp-datos
-          if expediente.tipo_juicio
-            dt Tipo de juicio
-            dd= expediente.tipo_juicio_norm || expediente.tipo_juicio
-          dt= expediente.sala ? 'Sala' : 'Juzgado'
-          dd
-            = organo || '—'
-            if secretaria
-              span.exp-secretaria  · Secretaría #{secretaria}
-            if hayEstadisticas && organo
-              = ' '
-              a.exp-organo-link(href=organoHref(organo, expediente.sala ? 'sala' : 'juzgado') data-accion="como_trabaja" title=`Sentencias, tiempos y actividad de ${organo} según el boletín`) (¿Cómo trabaja #{expediente.sala ? 'esta sala' : 'este juzgado'}?)
+      //- Todas las secretarías que aparecen en los avisos ("Secretarías A y B").
+      - var letras = (expediente.secretarias && expediente.secretarias.length ? expediente.secretarias : [expediente.secretaria]).filter(Boolean).map(s => s.replace(/^SECRETAR[IÍ]A\s*/i, '').replace(/[“”"]/g, '').trim()).filter(Boolean)
+      - var secretaria = letras.length > 1 ? `Secretarías ${letras.slice(0, -1).join(', ')} y ${letras[letras.length - 1]}` : (letras.length ? `Secretaría ${letras[0]}` : null)
+      p.ficha-id
+        span.ficha-id-etq= expediente.sala ? 'Toca' : 'Exp.'
+        = ' '
+        strong.exp-num= expediente.expediente
+        = ' '
+        +conAyuda('Copia el número y el juzgado para pegarlos donde los necesites')
+          button.boton-copiar.boton-texto(type="button" data-copiar=referencia data-accion="copiar_numero") Copiar
+        span.ficha-id-organo= organoTexto || '—'
+      h1.expediente-titulo
+        = actoraFicha
+        if demandadaFicha
+          +vs()
+          = demandadaFicha
+      if expediente.otrosNombres && expediente.otrosNombres.length
+        p.nota.otros-nombres
+          | Con este número también hay movimientos a nombre de #{expediente.otrosNombres.join(', ')}. Puede ser un cuaderno aparte o una parte más del caso: en la lista de abajo están marcados.
 
-        //- La sentencia, dentro de la caja: es el estado del expediente.
-        if sentFicha
-          .exp-sentencia
-            p.exp-sentencia-titulo
-              span.actuacion.act-sentencia= actuacion(sentFicha)
-              if sentFicha.fecha_iso
-                |  publicada en el boletín del #{fechaLarga(sentFicha.fecha_iso)}
-            if sentencias.length > 1
-              p Este #{expediente.sala ? 'toca' : 'expediente'} tiene #{num(sentencias.length)} avisos de sentencia, marcados en la lista de avisos.
-            if conVersion
+      .ficha-layout
+        .ficha-principal
+          if ultimo
+            section.ultimo-mov(aria-labelledby="titulo-ultimo")
+              h2#titulo-ultimo Último movimiento
+              p.ultimo-fecha
+                if ultimo.fecha_iso
+                  time(datetime=ultimo.fecha_iso)= fechaLarga(ultimo.fecha_iso)
+              p.ultimo-que
+                +etiquetaAviso(ultimo)
+              if datosHasta
+                p.nota Revisamos hasta el boletín del #{fechaCorta(datosHasta)}.
+
+          //- La sentencia como estado, en una línea; la explicación, plegada.
+          if sentFicha
+            section.estado-sentencia
               p
-                +sentenciaLink(conVersion, 'Ver sentencia (versión pública)', 'boton-borde')
-              p.nota Es una copia sin nombres ni número de expediente que publica el Poder Judicial. La relacionamos con este #{expediente.sala ? 'toca' : 'expediente'} por el #{expediente.sala ? 'tribunal' : 'juzgado'}, el tipo de juicio y la fecha: es muy probable que sea esta, pero no es seguro. Si no corresponde, #[a(href="/opinion" data-accion="avisar_error_sentencia" title="Formulario para contarnos qué está mal") avísanos].
-            else
-              p.nota El Boletín Judicial solo informa que se dictó la sentencia, no lo que dice. Cuando la sentencia queda firme, el Poder Judicial sube una copia sin nombres (la "versión pública") al #[a(href="http://sivepj.poderjudicialcdmx.gob.mx:819/consulta/" target="_blank" rel="noopener" data-accion="sivep" title="Buscador de sentencias en versión pública del Poder Judicial de la CDMX (sitio externo)") Sistema de Versiones Públicas (SIVEP)], donde se busca por materia, #{expediente.sala ? 'sala' : 'juzgado'}, año y trimestre.
+                span.actuacion.act-sentencia= actuacion(sentFicha)
+                if sentFicha.fecha_iso
+                  |  publicada el #{fechaLarga(sentFicha.fecha_iso)}
+                if sentencias.length > 1
+                  |  (hay #{num(sentencias.length)} movimientos con sentencia)
+              if conVersion
+                p
+                  +sentenciaLink(conVersion, 'Ver sentencia (versión pública)', 'boton-borde')
+              details
+                summary ¿Qué significa?
+                if conVersion
+                  p.nota Es una copia sin nombres ni número de expediente que publica el Poder Judicial. La relacionamos con este #{expediente.sala ? 'toca' : 'expediente'} por el #{expediente.sala ? 'tribunal' : 'juzgado'}, el tipo de juicio y la fecha: es muy probable que sea esta, pero no es seguro. Si no corresponde, #[a(href="/opinion" data-accion="avisar_error_sentencia") avísanos].
+                else
+                  p.nota El Boletín Judicial solo informa que se dictó la sentencia, no lo que dice. Cuando la sentencia queda firme, el Poder Judicial sube una copia sin nombres (la "versión pública") al #[a(href="http://sivepj.poderjudicialcdmx.gob.mx:819/consulta/" target="_blank" rel="noopener" data-accion="sivep") Sistema de Versiones Públicas (SIVEP)], donde se busca por materia, #{expediente.sala ? 'sala' : 'juzgado'}, año y trimestre.
 
-        //- Acciones en dos niveles: seguir el expediente (botones) y
-        //- utilidades y salidas a otros sitios (enlaces).
-        .exp-acciones
-          .exp-acciones-principales
-            button.boton-guardar(type="button" hidden
-              data-id=expediente.id data-titulo=titulo data-expediente=expediente.expediente
-              data-organo=organo data-ultima=(ultimo && ultimo.fecha_iso) || ''
-              title="Lo guarda en este navegador, sin cuenta. Al volver a Mis expedientes te marca los avisos nuevos") Guardar en Mis expedientes
-            details.alerta-maqueta
-              summary(title="Te escribiríamos con cada aviso nuevo. Todavía no funciona: es una vista previa") Recibir avisos por correo
-              //- Maqueta: el campo de correo no tiene name, así que nunca se
-              //- envía. El botón lleva a la vista previa del correo.
-              form(action="/alertas/ejemplo" method="GET")
-                input(type="hidden" name="id" value=expediente.id)
-                label(for="alerta-correo") Tu correo
-                .alerta-fila
-                  input#alerta-correo(type="email" autocomplete="email" placeholder="nombre@correo.com")
-                  button(type="submit") Avisarme
-                p.nota Vista previa: este servicio todavía no funciona y no guardamos tu correo. Al enviar verás cómo sería el aviso.
-          p.exp-acciones-ayuda
-            | #[strong Guardar]: queda en este navegador, sin cuenta, y al volver te marca los avisos nuevos.
-            |  #[strong Correo]: te escribiríamos con cada aviso nuevo (todavía no funciona).
-          .exp-acciones-secundarias
-            button.boton-copiar.boton-texto(type="button" data-copiar=referencia data-accion="copiar_numero" title="Copia el número y el juzgado para pegarlos donde los necesites") Copiar número y #{expediente.sala ? 'sala' : 'juzgado'}
-            a(href="https://www.poderjudicialcdmx.gob.mx/wp-content/uploads/mi-tribunal-pjcdmx-cnpcyf-info.pdf" target="_blank" rel="noopener" data-accion="mi_tribunal" title="Folleto del Poder Judicial sobre Mi Tribunal, la plataforma donde las partes consultan el expediente digital (PDF externo)") Leer los acuerdos en Mi Tribunal ↗
-            +enlaceTDV()
+          if resumen
+            section.resumen(aria-labelledby="titulo-resumen")
+              h2#titulo-resumen Lo que pasó, en resumen
+              +parrafosResumen(resumen)
+              +notaResumen('No dice qué contienen los acuerdos.')
 
-      //- Pedido del sitio, antes de los avisos: arriba se ve, pero no
-      //- interrumpe los datos del expediente.
-      +preguntaIntencion('expediente')
+        aside.ficha-lado
+          section.datos-expediente(aria-labelledby="titulo-datos")
+            h2#titulo-datos Datos del #{expediente.sala ? 'toca' : 'expediente'}
+            dl.exp-datos
+              if expediente.tipo_juicio
+                dt Tipo de juicio
+                dd= expediente.tipo_juicio_norm || expediente.tipo_juicio
+              dt= expediente.sala ? 'Sala' : 'Juzgado'
+              dd
+                = organoTexto || '—'
+                if secretaria
+                  span.exp-secretaria  · #{secretaria}
+              if hayEstadisticas && organo
+                dt Cómo trabaja
+                dd
+                  a(href=organoHref(organo, expediente.sala ? 'sala' : 'juzgado') data-accion="como_trabaja") Sentencias y tiempos #{expediente.sala ? 'de esta sala' : 'de este juzgado'}
+
+          //- Botones debajo de los datos, en la columna lateral. En el
+          //- celular (main.css) van justo después del último movimiento.
+          .ficha-acciones
+            if ultimo && ultimo.pdf_url
+              a.ver-pdf.boton.ancho(href=pdfHref(ultimo) target="_blank" rel="noopener"
+                data-pdf=ultimo.pdf_url data-pagina=ultimo.pagina || '' data-fecha=ultimo.fecha_iso || ''
+                data-titulo=['Boletín', ultimo.fecha_iso && fechaCorta(ultimo.fecha_iso), ultimo.pagina && `p. ${ultimo.pagina}`].filter(Boolean).join(' · '))
+                | Ver en el boletín oficial
+                if ultimo.pagina
+                  |  (PDF, p. #{ultimo.pagina})
+            .bloque-guardar
+              button.boton-guardar.boton.ancho(type="button" hidden
+                data-id=expediente.id data-titulo=titulo data-expediente=expediente.expediente
+                data-organo=organo data-ultima=(ultimo && ultimo.fecha_iso) || ''
+                aria-pressed="false") Guardar en Mis casos
+              p.nota Se guarda en este navegador, sin cuenta. Al volver te marcamos los movimientos nuevos.
 
       h2.avisos-titulo
-        | Avisos (#{num(expediente.avisos.length)})
+        | Qué pasó: #{num(expediente.avisos.length)} movimiento#{expediente.avisos.length === 1 ? '' : 's'}
         if primero && primero.fecha_iso && ultimo && ultimo.fecha_iso && primero.fecha_iso !== ultimo.fecha_iso
           small  · del #{fechaCorta(primero.fecha_iso)} al #{fechaCorta(ultimo.fecha_iso)}
-        if datosHasta
-          small  · revisamos hasta el #{fechaCorta(datosHasta)}
-      p.avisos-intro Cada aviso es lo que el Boletín Judicial publicó ese día sobre este #{expediente.sala ? 'toca' : 'expediente'}: si hubo acuerdos, audiencia o sentencia y, a veces, una palabra sobre el tema. Lo que dice cada acuerdo no se publica, aunque de algunas sentencias sí hay una versión pública.
+      p.avisos-intro Cada movimiento es lo que el Boletín Judicial publicó ese día sobre este #{expediente.sala ? 'toca' : 'expediente'}: si hubo acuerdos, audiencia o sentencia y, a veces, una palabra sobre el tema. Lo que dice cada acuerdo no se publica, aunque de algunas sentencias sí hay una versión pública.
       if sentencias.length || hayTiposAcuerdo || hayInterlocutoria
         details.leyenda-actuaciones
           summary Qué significa cada etiqueta
@@ -123,44 +144,69 @@ include mixins.pug
             if expediente.avisos.some(a => a.tipo_acuerdo === 'admision')
               dt: span.actuacion.act-admision Admisión
               dd El juzgado admitió la demanda o radicó el asunto.
-          p.nota Las etiquetas salen de lo que publica el boletín. Si un aviso solo dice "1 acuerdo", el juzgado no publicó qué se acordó.
+          p.nota Las etiquetas salen de lo que publica el boletín. Si un movimiento solo dice "1 acuerdo", el juzgado no publicó qué se acordó.
       //- Línea de tiempo: un punto por aviso, del más reciente al más viejo.
       //- Las partes, el número y el tipo de juicio ya están arriba: cada aviso
       //- muestra solo lo que cambia (qué pasó y, si el juzgado lo escribió,
       //- la descripción). El tipo de juicio aparece solo si es otro.
       - var tipoFicha = expediente.tipo_juicio_norm || expediente.tipo_juicio
-      +lineaTiempo(expediente.avisos, tipoFicha)
+      +lineaTiempo(expediente.avisos, tipoFicha, expediente.actora)
+
+      //- Otro asunto con el mismo número en el mismo juzgado: otro nombre y
+      //- otro tipo de juicio (db.js, getExpedienteById). No entra en el
+      //- resumen ni en los conteos de arriba.
+      if expediente.otrosAsuntos && expediente.otrosAsuntos.length
+        section.otros-asuntos(aria-labelledby="titulo-otros-asuntos")
+          h2#titulo-otros-asuntos Otro asunto con el mismo número
+          p.nota Con el número #{expediente.expediente} el boletín también publicó #{expediente.otrosAsuntos.length === 1 ? 'un movimiento' : `${expediente.otrosAsuntos.length} movimientos`} de otro tipo de juicio y a nombre de otras partes. Lo mostramos aparte porque no parece ser este caso.
+          +lineaTiempo(expediente.otrosAsuntos)
 
       //- Los avisos tal como salieron, para verificar: se cargan al abrir
       //- (behavior.js, /api/aviso/:id). Sin JS, cada link abre el texto plano.
       details.avisos-textos
-        summary Ver los avisos tal como salieron en el boletín
+        summary Ver cómo salió cada movimiento en el boletín
         ol
           each a in expediente.avisos.slice(0, 60)
             li(data-aviso=a.id)
               strong= a.fecha_iso ? fechaCorta(a.fecha_iso) : (a.fecha || '—')
               = ' '
               //- Sin enlace: los programas que siguen enlaces pedían el texto
-              //- de cada aviso (un boletín de varios MB por pedido). Se carga
+              //- de cada movimiento (un boletín de varios MB por pedido). Se carga
               //- solo al desplegar, con JS.
               span.aviso-texto-cuerpo Se muestra al abrir esta sección. También está en el PDF del boletín de esa fecha.
         if expediente.avisos.length > 60
           p.nota Se muestran los 60 más recientes. Los anteriores se pueden ver en el boletín de cada fecha.
 
+      section.que-hacer(aria-labelledby="titulo-que-hacer")
+        h2#titulo-que-hacer Qué puedes hacer ahora
+        ul
+          li
+            a(href="https://www.poderjudicialcdmx.gob.mx/wp-content/uploads/mi-tribunal-pjcdmx-cnpcyf-info.pdf" target="_blank" rel="noopener" data-accion="mi_tribunal") Leer los acuerdos en Mi Tribunal ↗
+            span.nota  Si eres parte, ahí ves el expediente digital.
+          li
+            +enlaceTDV('Pedir orientación gratuita ↗')
+            span.nota  Cuéntale tu situación a Todo Derecho Vecino, de Bandatos, y te propone qué hacer.
+          li
+            button.boton-copiar.boton-texto(type="button" data-copiar=referencia data-accion="copiar_numero") Copiar número y #{expediente.sala ? 'sala' : 'juzgado'}
+
+      +preguntaIntencion('expediente')
+
       h2 Ver más
       ul.related-links
         each e in empresasDelCaso || []
           li
-            a(href=`/empresas/${e.slug}` title=`Expedientes de ${e.nombre} en el boletín`)= `Todos los juicios de ${e.nombre}`
+            a(href=`/empresas/${e.slug}`)= `Todos los juicios de ${e.nombre}`
         if expediente.tipo_juicio_norm
           li
-            a(href=(hayEstadisticas ? tipoHref(expediente.tipo_juicio_norm) : `/buscar?tipo=${encodeURIComponent(expediente.tipo_juicio_norm)}`) title=`Estadísticas y casos de juicios de tipo ${expediente.tipo_juicio_norm}`)
+            a(href=(hayEstadisticas ? tipoHref(expediente.tipo_juicio_norm) : `/buscar?tipo=${encodeURIComponent(expediente.tipo_juicio_norm)}`))
               = `Juicios de tipo ${expediente.tipo_juicio_norm}`
-            |  (#{num(expediente.mismoTipo)} avisos)
+            if expediente.casosDelTipo
+              |  (#{num(expediente.casosDelTipo)} caso#{expediente.casosDelTipo === 1 ? "" : "s"})
         if expediente.juzgado
           li
-            a(href=juzgadoHref(expediente.juzgado) title=`Buscar otros casos de ${expediente.juzgado}`)
-              = `Otros casos de ${expediente.juzgado}`
-            |  (#{num(expediente.mismoJuzgado)})
+            a(href=juzgadoHref(expediente.juzgado))
+              = `Otros casos del ${organoTexto}`
+            if expediente.casosDelOrgano
+              |  (#{num(expediente.casosDelOrgano)} caso#{expediente.casosDelOrgano === 1 ? "" : "s"})
 
   +siteFooter()
