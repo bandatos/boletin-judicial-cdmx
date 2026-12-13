@@ -191,7 +191,8 @@ def populate_meta(conn):
             capture_output=True, text=True, check=True, cwd=Path(__file__).parent,
         ).stdout.strip()
     except (subprocess.CalledProcessError, FileNotFoundError):
-        commit = "sin-git"
+        # En la imagen no hay git: el commit lo pasa Coolify (Dockerfile).
+        commit = (os.environ.get("SOURCE_COMMIT") or "").strip()[:7] or "sin-git"
 
     built_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 

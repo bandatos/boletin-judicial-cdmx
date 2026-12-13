@@ -126,7 +126,8 @@ mixin siteFooter()
           if version.commit && version.base
             |  · 
           if version.base
-            | base #{version.base}#{version.baseFecha ? ` del ${fechaLarga(version.baseFecha)}` : ''}
+            //- "sin-git": la base se armó donde no había git ni SOURCE_COMMIT.
+            | base#{version.base !== 'sin-git' ? ` ${version.base}` : ''}#{version.baseFecha ? ` del ${fechaLarga(version.baseFecha)}` : ''}
 
   aside#pdf-panel(aria-label="Documento" hidden)
     .pdf-panel-bar
