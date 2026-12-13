@@ -231,6 +231,8 @@ function consultaAvisos({ q, tipo, anio, juzgado }) {
       where: ['entradas_fts MATCH ?', ...filtros].join(' AND '),
       params: [busqueda.consultaFts(palabras), ...params],
       filtro: busqueda.filtroMismoLado(palabras),
+      // Para paginaExpedientes: el MATCH aparte y los filtros sin texto.
+      fts: { match: busqueda.consultaFts(palabras), where: filtros.join(' AND '), params },
     };
   }
   if (filtros.length) return { from: 'entradas e', where: filtros.join(' AND '), params, expediente, palabras };
@@ -261,21 +263,43 @@ const RESULTADOS_POR_PAGINA = 20;
 const LOTE = 1000;
 const MAX_RECORRIDOS = 200000;
 const TOPE_CASOS = 2000;
-// Tiempo extra para contar, en ms. Por defecto 0: se cuentan los casos de
-// los avisos que ya se leyeron para llenar la página (gratis). Seguir
-// leyendo cuesta: con dos palabras cada lote es caro ("hernandez lopez"
-// tardaba 11 s en llegar a 2,000 casos; 250 ms suman 0.2 a 0.4 s por
-// búsqueda).
-const CONTAR_MS = Number(process.env.CONTAR_MS || 0);
+// Tiempo extra para contar, en ms, con la página ya llena. Con texto, desde
+// que los ids del FTS se piden una sola vez (lotesFts), cada lote extra es
+// una lectura por ids: 150 ms alcanzan para llegar a 2,000 casos o al total
+// exacto en apellidos comunes (+20 a 150 ms por búsqueda en local). Sin
+// texto no se usa: cada lote por rango sigue siendo caro y el total sale de
+// resumen_casos.
+const CONTAR_MS = Number(process.env.CONTAR_MS ?? 150);
 
-function paginaExpedientes({ from, where, params, colId = 'e.id', pagina, filtro = () => true, maxCandidatos = CANDIDATOS, porPagina = EXPEDIENTES_POR_PAGINA }) {
+// Con texto, cada consulta al índice FTS lee las listas completas de cada
+// palabra (y expande el prefijo de la última) aunque se acote el rango de
+// ids: ~200 ms por tramo. Si el filtro de "mismo lado" descarta mucho, se
+// recorrían decenas de tramos ("rodriguez perez juan": 20 consultas, 2.3 s;
+// 3 s en producción). Ahora se piden todos los ids una vez (0.3 s con
+// "garcia", 2.8M) y los movimientos se leen por lotes de ids.
+function lotesFts(d, fts) {
+  const ids = d.prepare('SELECT rowid FROM entradas_fts WHERE entradas_fts MATCH ?').pluck().all(fts.match);
+  const desc = (a, b) => b - a;
+  const stmt = d.prepare(`SELECT ${colsAviso()} FROM entradas e LEFT JOIN boletines b ON e.boletin_id = b.id
+    WHERE e.id IN (SELECT value FROM json_each(?))${fts.where ? ` AND ${fts.where}` : ''} ORDER BY e.id DESC`);
+  const leer = lote => stmt.all(JSON.stringify(lote), ...fts.params);
+  return { total: ids.length, ids, leer, desc };
+}
+
+function paginaExpedientes({ from, where, params, colId = 'e.id', pagina, filtro = () => true, maxCandidatos = CANDIDATOS, porPagina = EXPEDIENTES_POR_PAGINA, fts = null }) {
   const d = getDb();
   const p = Math.max(1, parseInt(pagina, 10) || 1);
   const desde = (p - 1) * porPagina;
   const base = `SELECT ${colsAviso()} FROM ${from} LEFT JOIN boletines b ON e.boletin_id = b.id WHERE ${where}`;
   const porFecha = (a, b) => String(b.fecha_iso || '').localeCompare(String(a.fecha_iso || '')) || b.id - a.id;
 
-  const candidatos = d.prepare(`${base} LIMIT ${maxCandidatos}`).all(...params);
+  // Con filtros además del texto, cuántos cumplen todo solo se sabe leyendo:
+  // primero la consulta de siempre, y los ids del FTS si hace falta recorrer.
+  let lf = fts && !fts.where ? lotesFts(d, fts) : null;
+  const candidatos = lf
+    ? (lf.total < maxCandidatos ? lf.leer(lf.ids) : new Array(maxCandidatos))
+    : d.prepare(`${base} LIMIT ${maxCandidatos}`).all(...params);
+  if (fts && !lf && candidatos.length >= maxCandidatos) lf = lotesFts(d, fts);
   if (candidatos.length < maxCandidatos) {
     const rows = candidatos.filter(filtro).sort(porFecha);
     const grupos = groupByExpediente(rows);
@@ -298,10 +322,33 @@ function paginaExpedientes({ from, where, params, colId = 'e.id', pagina, filtro
   let llena = false;
   let llenaEn = 0;
   let agotado = true;
+  // ids del FTS en orden ascendente: los de un tramo se buscan por bisección.
+  const primerMayorIgual = (x) => { let a = 0, b = lf.ids.length; while (a < b) { const m = (a + b) >> 1; if (lf.ids[m] < x) a = m + 1; else b = m; } return a; };
   recorrer: for (const t of getTramos()) {
     let hi = t.hi;
     while (hi >= t.lo) {
-      const lote = stmt.all(...params, t.lo, hi);
+      let lote;
+      let hayMasEnTramo;
+      if (lf) {
+        // Como la consulta por rango: hasta LOTE movimientos que cumplan los
+        // filtros (con tipo o año, de cada 1000 ids quedan pocos).
+        const lo = primerMayorIgual(t.lo);
+        let fin = primerMayorIgual(hi + 1);
+        if (fin <= lo) break;
+        lote = [];
+        while (fin > lo && lote.length < LOTE) {
+          const ini = Math.max(lo, fin - LOTE);
+          for (const r of lf.leer(lf.ids.slice(ini, fin))) if (lote.length < LOTE) lote.push(r); else { fin = ini; break; }
+          if (lote.length >= LOTE) { fin = primerMayorIgual(lote[lote.length - 1].id); break; }
+          fin = ini;
+        }
+        hayMasEnTramo = fin > lo;
+        hi = fin > lo ? lf.ids[fin - 1] : t.lo - 1;
+      } else {
+        lote = stmt.all(...params, t.lo, hi);
+        hayMasEnTramo = lote.length === LOTE;
+        if (lote.length) hi = lote[lote.length - 1].id - 1;
+      }
       recorridos += lote.length;
       for (const r of lote) {
         if (!filtro(r)) continue;
@@ -311,12 +358,11 @@ function paginaExpedientes({ from, where, params, colId = 'e.id', pagina, filtro
         vistos.push(r);
       }
       if (!llena && claves.size >= necesarios) { llena = true; llenaEn = Date.now(); }
-      if (recorridos >= MAX_RECORRIDOS || (llena && (claves.size >= TOPE_CASOS || Date.now() - llenaEn >= CONTAR_MS))) {
+      if (recorridos >= MAX_RECORRIDOS || (llena && (claves.size >= TOPE_CASOS || Date.now() - llenaEn >= (lf ? CONTAR_MS : 0)))) {
         agotado = false;
         break recorrer;
       }
-      if (lote.length < LOTE) break;
-      hi = lote[lote.length - 1].id - 1;
+      if (!hayMasEnTramo) break;
     }
   }
   const grupos = groupByExpediente(vistos);
