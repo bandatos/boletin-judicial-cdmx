@@ -802,24 +802,34 @@ novedadesCasos.revisar();
   var leer = function (clave) { try { return localStorage.getItem(clave); } catch (err) { return null; } };
   var caja = document.getElementById('intencion');
   var reoferta = document.getElementById('reoferta');
+  // Una pregunta cuenta como mostrada cuando la mitad entra en pantalla, no
+  // al cargar la página: la de la búsqueda va después del tercer resultado
+  // y muchos no llegan a verla. Sin IntersectionObserver, al cargar.
+  var alVer = function (el, fn) {
+    if (!('IntersectionObserver' in window)) { fn(); return; }
+    new IntersectionObserver(function (entradas, obs) {
+      if (!entradas.some(function (x) { return x.isIntersecting; })) return;
+      obs.disconnect();
+      fn();
+    }, { threshold: 0.5 }).observe(el);
+  };
   if (caja && raiz.classList.contains('js') && !raiz.classList.contains('intencion-vista')) {
-    eventoGa('intencion_mostrada');
-    // Una sola vez por navegador, aunque no se responda: se marca cuando la
-    // franja entra en pantalla y head.pug la oculta en las páginas siguientes.
-    if ('IntersectionObserver' in window) {
-      new IntersectionObserver(function (entradas, obs) {
-        if (!entradas.some(function (x) { return x.isIntersecting; })) return;
-        guardar('boletin-intencion-mostrada', String(Date.now()));
-        obs.disconnect();
-      }).observe(caja);
-    } else {
+    // Una sola vez por navegador, aunque no se responda: head.pug la oculta
+    // en las páginas siguientes.
+    alVer(caja, function () {
       guardar('boletin-intencion-mostrada', String(Date.now()));
-    }
+      eventoGa('intencion_mostrada');
+    });
   }
   if (reoferta && raiz.classList.contains('entrevista-reofrecer')) {
-    guardar('boletin-reofrecida', String(Date.now()));
-    eventoGa('intencion_reofrecida');
+    alVer(reoferta, function () {
+      guardar('boletin-reofrecida', String(Date.now()));
+      eventoGa('intencion_reofrecida');
+    });
   }
+  // Invitación a opinar debajo del PDF (chrome.pug): se ve al abrir el panel.
+  var invitaPdf = document.querySelector('.pdf-panel-invita');
+  if (invitaPdf) alVer(invitaPdf, function () { eventoGa('opinion_invitacion_vista', { lugar: 'pdf' }); });
 
   document.addEventListener('click', function (e) {
     if (!e.target.closest) return;
