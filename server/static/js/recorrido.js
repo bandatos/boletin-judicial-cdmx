@@ -51,11 +51,24 @@
     w: window.innerWidth,
   });
 
+  // Eventos de behavior.js (los mismos que van a GA): encuestas, opinión,
+  // Mis casos, app. Solo nombre y los parámetros de la lista.
+  var PARAMS = ['valor', 'lugar', 'con_contacto', 'encontro'];
+  function evento(par) {
+    var d = { t: 'ev', n: String(par[0]).slice(0, 30) };
+    PARAMS.forEach(function (k) { if (par[1][k] != null) d[k] = String(par[1][k]).slice(0, 30); });
+    enviar(d);
+  }
+  var cola = window.recorridoEventos || [];
+  cola.forEach(evento);
+  window.recorridoEventos = { push: evento };
+
   var humano = false;
   var scroll = 0;
   var activos = 0;
   var visibleDesde = document.visibilityState === 'visible' ? Date.now() : 0;
   var clicks = [];
+  var ultimoInterno = 0;
 
   function marcarHumano() {
     if (humano) return;
@@ -92,9 +105,11 @@
     }
     clicks.push(c);
     if (clicks.length > 30) clicks.shift();
+    ultimoInterno = c.charAt(0) === '→' || c.indexOf('envió') === 0 ? Date.now() : 0;
   }, true);
 
   addEventListener('submit', function (ev) {
+    ultimoInterno = Date.now();
     var f = ev.target;
     var n = 0;
     try { new FormData(f).forEach(function (val, k) { if (val && k !== 'q') n++; }); } catch (e) { /* nada */ }
@@ -102,18 +117,21 @@
   }, true);
 
   var cerrado = false;
-  function cerrar() {
+  // por: "navegó" (siguió en el sitio), "pestaña" (dejó la pestaña en
+  // segundo plano), "salió" (cerró o se fue a otro sitio).
+  function cerrar(por) {
     if (visibleDesde) { activos += Date.now() - visibleDesde; visibleDesde = 0; }
     if (cerrado) return;
     cerrado = true;
-    enviar({ t: 'fin', h: humano ? 1 : 0, s: scroll, seg: Math.round(activos / 1000), c: clicks });
+    if (Date.now() - ultimoInterno < 5000) por = 'navegó';
+    enviar({ t: 'fin', h: humano ? 1 : 0, s: scroll, seg: Math.round(activos / 1000), c: clicks, por: por });
     clicks = [];
   }
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'visible') {
       visibleDesde = Date.now();
       cerrado = false; // volvió a la pestaña: el próximo cierre manda otro resumen
-    } else cerrar();
+    } else cerrar('pestaña');
   });
-  addEventListener('pagehide', cerrar);
+  addEventListener('pagehide', function () { cerrado = false; cerrar('salió'); });
 })();

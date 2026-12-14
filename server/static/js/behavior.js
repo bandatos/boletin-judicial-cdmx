@@ -1,6 +1,8 @@
 // Evento de Google Analytics, si está cargado (en desarrollo, en los tests o
 // con bloqueadores no hace nada). tipo_pagina: primera parte de la ruta.
 function eventoGa(nombre, params) {
+  // TEMPORAL: copia al recorrido (recorrido.js), también sin GA cargado.
+  (window.recorridoEventos = window.recorridoEventos || []).push([nombre, params || {}]);
   if (typeof window.gtag !== 'function') return;
   var p = params || {};
   p.tipo_pagina = location.pathname.split('/')[1] || 'portada';

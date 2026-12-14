@@ -59,7 +59,7 @@ function recorrido(d) {
   if (!DIR || !d || typeof d !== 'object') return;
   const corto = (x, n) => String(x == null ? '' : x).slice(0, n);
   const fila = { v: corto(d.v, 8), t: corto(d.t, 8), p: corto(d.p, 30) };
-  if (!/^[a-z0-9]{1,8}$/.test(fila.v) || !['ver', 'humano', 'fin'].includes(fila.t)) return;
+  if (!/^[a-z0-9]{1,8}$/.test(fila.v) || !['ver', 'humano', 'fin', 'ev'].includes(fila.t)) return;
   if (d.t === 'ver') {
     fila.q = d.q ? 1 : 0;
     fila.f = (Array.isArray(d.f) ? d.f : []).slice(0, 8).map(x => corto(x, 20));
@@ -73,6 +73,10 @@ function recorrido(d) {
     fila.s = Math.min(100, Number(d.s) || 0);
     fila.seg = Math.min(86400, Number(d.seg) || 0);
     fila.c = (Array.isArray(d.c) ? d.c : []).slice(0, 30).map(x => corto(x, 45));
+    if (['navegó', 'pestaña', 'salió'].includes(d.por)) fila.por = d.por;
+  } else if (d.t === 'ev') {
+    fila.n = corto(d.n, 30);
+    for (const k of ['valor', 'lugar', 'con_contacto', 'encontro']) if (d[k] != null) fila[k] = corto(d[k], 30);
   }
   const hoy = new Date().toISOString().slice(0, 10);
   if (hoy !== diaRec) { diaRec = hoy; logRec = createLog(`recorridos-${hoy}`, { dir: DIR }); }

@@ -57,12 +57,14 @@ test('recorridos (temporal): solo campos de la lista, sin URL ni lo buscado', as
   const cuerpo = JSON.stringify({ v: 'abc123', t: 'ver', p: 'buscar', q: 1, f: ['anio'], w: 390, url: '/buscar?q=garcia', texto: 'garcia' });
   const r = await pedir('/api/recorrido', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: cuerpo });
   assert.equal(r.status, 204);
-  await pedir('/api/recorrido', { method: 'POST', body: JSON.stringify({ v: 'abc123', t: 'fin', p: 'buscar', h: 1, s: 80, seg: 12, c: ['→expediente'] }) });
+  await pedir('/api/recorrido', { method: 'POST', body: JSON.stringify({ v: 'abc123', t: 'fin', p: 'buscar', h: 1, s: 80, seg: 12, c: ['→expediente'], por: 'salió' }) });
+  await pedir('/api/recorrido', { method: 'POST', body: JSON.stringify({ v: 'abc123', t: 'ev', p: 'buscar', n: 'intencion', valor: 'abogado', otro: 'x' }) });
   await pedir('/api/recorrido', { method: 'POST', body: JSON.stringify({ v: 'MALO!', t: 'ver', p: 'x' }) });
   await registro.flush();
   const texto = leerLogs('recorridos');
   assert.match(texto, /"v":"abc123","t":"ver","p":"buscar","q":1,"f":\["anio"\]/);
-  assert.match(texto, /"t":"fin".*"c":\["→expediente"\]/);
+  assert.match(texto, /"t":"fin".*"c":\["→expediente"\],"por":"salió"/);
+  assert.match(texto, /"t":"ev","p":"buscar","n":"intencion","valor":"abogado"\}/);
   assert.doesNotMatch(texto, /garcia|MALO/);
 });
 
