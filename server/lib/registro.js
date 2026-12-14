@@ -73,6 +73,8 @@ function recorrido(d) {
     fila.s = Math.min(100, Number(d.s) || 0);
     fila.seg = Math.min(86400, Number(d.seg) || 0);
     fila.c = (Array.isArray(d.c) ? d.c : []).slice(0, 30).map(x => corto(x, 45));
+    if (d.oc) fila.oc = 1;
+    if (d.ce) fila.ce = 1;
     if (['navegó', 'pestaña', 'salió'].includes(d.por)) fila.por = d.por;
   } else if (d.t === 'ev') {
     fila.n = corto(d.n, 30);

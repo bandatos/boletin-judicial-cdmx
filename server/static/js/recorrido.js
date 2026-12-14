@@ -63,26 +63,41 @@
   cola.forEach(evento);
   window.recorridoEventos = { push: evento };
 
+  // Lectura como en el chat de martinszy.com (chat/public/barra.js):
+  // segundos activos (pestaña visible y algún movimiento en los últimos 30 s),
+  // scroll máximo, oculta (pestaña en segundo plano, vuelve a 0 al regresar)
+  // y cerrada (pagehide). Se manda cada 5 s si cambió algo que importa, y
+  // siempre al ocultarse o cerrarse.
   var humano = false;
   var scroll = 0;
-  var activos = 0;
-  var visibleDesde = document.visibilityState === 'visible' ? Date.now() : 0;
+  var segundos = 0;
+  var ultimaActividad = Date.now();
   var clicks = [];
   var ultimoInterno = 0;
+  var enviado = { s: 0, seg: 0, oc: false, ce: false };
 
-  function marcarHumano() {
-    if (humano) return;
+  // Señal de persona: el primer evento de entrada real (isTrusted).
+  var TIPOS = ['pointermove', 'pointerdown', 'touchstart', 'wheel', 'keydown'];
+  function marcarHumano(e) {
+    if (humano || !e.isTrusted) return;
     humano = true;
+    TIPOS.forEach(function (t) { removeEventListener(t, marcarHumano, true); });
     enviar({ t: 'humano' });
   }
-  ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(function (e) {
-    addEventListener(e, marcarHumano, { passive: true, capture: true });
-  });
+  TIPOS.forEach(function (t) { addEventListener(t, marcarHumano, { passive: true, capture: true }); });
+
+  function actividad() { ultimaActividad = Date.now(); }
+  ['mousemove', 'keydown', 'touchstart', 'pointerdown'].forEach(function (t) { addEventListener(t, actividad, { passive: true }); });
 
   addEventListener('scroll', function () {
+    actividad();
     var alto = document.documentElement.scrollHeight - innerHeight;
-    if (alto > 0) scroll = Math.max(scroll, Math.round(100 * scrollY / alto));
+    if (alto > 0) scroll = Math.max(scroll, Math.min(100, Math.round(100 * scrollY / alto)));
   }, { passive: true });
+
+  setInterval(function () {
+    if (!document.hidden && Date.now() - ultimaActividad < 30000) segundos++;
+  }, 1000);
 
   addEventListener('click', function (ev) {
     var el = ev.target && ev.target.closest && ev.target.closest('a, button, summary, input[type=submit]');
@@ -116,22 +131,20 @@
     clicks.push('envió ' + (f.getAttribute('action') ? tipo(f.getAttribute('action')) : pagina) + (n ? ' con ' + n + ' filtros' : ''));
   }, true);
 
-  var cerrado = false;
-  // por: "navegó" (siguió en el sitio), "pestaña" (dejó la pestaña en
-  // segundo plano), "salió" (cerró o se fue a otro sitio).
-  function cerrar(por) {
-    if (visibleDesde) { activos += Date.now() - visibleDesde; visibleDesde = 0; }
-    if (cerrado) return;
-    cerrado = true;
-    if (Date.now() - ultimoInterno < 5000) por = 'navegó';
-    enviar({ t: 'fin', h: humano ? 1 : 0, s: scroll, seg: Math.round(activos / 1000), c: clicks, por: por });
+  // por (solo al cerrar): "navegó" si fue por un link interno o un
+  // formulario, "salió" si cerró o se fue a otro sitio.
+  function lectura(cerrada) {
+    var oculta = document.hidden;
+    var cambio = Math.floor(scroll / 10) > Math.floor(enviado.s / 10) || segundos - enviado.seg >= 30 ||
+      oculta !== enviado.oc || (cerrada && !enviado.ce) || clicks.length > 0;
+    if (!cambio) return;
+    var d = { t: 'fin', h: humano ? 1 : 0, s: scroll, seg: segundos, c: clicks, oc: oculta ? 1 : 0, ce: cerrada ? 1 : 0 };
+    if (cerrada) d.por = Date.now() - ultimoInterno < 5000 ? 'navegó' : 'salió';
+    enviado = { s: scroll, seg: segundos, oc: oculta, ce: enviado.ce || cerrada };
     clicks = [];
+    enviar(d);
   }
-  document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'visible') {
-      visibleDesde = Date.now();
-      cerrado = false; // volvió a la pestaña: el próximo cierre manda otro resumen
-    } else cerrar('pestaña');
-  });
-  addEventListener('pagehide', function () { cerrado = false; cerrar('salió'); });
+  setInterval(function () { lectura(false); }, 5000);
+  document.addEventListener('visibilitychange', function () { lectura(false); });
+  addEventListener('pagehide', function () { lectura(true); });
 })();
