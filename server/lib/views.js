@@ -125,6 +125,8 @@ const pugLocals = {
   // (chrome.pug), nunca tal cual en el HTML.
   CORREO_DPO: 'dpo@abrimos.info',
   gaId: process.env.GA_ID || (process.env.NODE_ENV === 'production' ? 'G-C5TLEW76Y3' : ''),
+  // TEMPORAL: recorridos de navegación (static/js/recorrido.js). RECORRIDOS=0 los apaga.
+  recorridos: process.env.RECORRIDOS ? process.env.RECORRIDOS !== '0' : process.env.NODE_ENV === 'production',
   asset,
   resaltar,
   CHART_COLORS: db.CHART_COLORS,
@@ -781,6 +783,14 @@ function sitemapArchivo(req, params) {
 
 // Reportes de la CSP (lib/seguridad.js): al log csp, sin URL completa (las
 // fichas llevan nombres en la ruta), solo el tipo de página y lo bloqueado.
+// TEMPORAL: eventos de static/js/recorrido.js (lib/registro.js).
+function recorrido(req) {
+  const vacio = { status: 204, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }, html: '' };
+  if (req.method !== 'POST') return vacio;
+  try { registro.recorrido(JSON.parse(req.cuerpoCrudo || 'null')); } catch { /* cuerpo inválido */ }
+  return vacio;
+}
+
 function cspReporte(req) {
   const vacio = { status: 204, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }, html: '' };
   if (req.method !== 'POST') return vacio;
@@ -803,7 +813,7 @@ function cspReporte(req) {
 }
 
 module.exports = {
-  resaltar, canonical, robots, health, home, portada, personas, persona, juzgado, expediente, fecha, empresas, empresa, sources, novedades, opinion, renderTemplate, pugLocals, sitemapIndice, sitemapArchivo, cspReporte,
+  resaltar, canonical, robots, health, home, portada, personas, persona, juzgado, expediente, fecha, empresas, empresa, sources, novedades, opinion, renderTemplate, pugLocals, sitemapIndice, sitemapArchivo, cspReporte, recorrido,
   salas: organos('sala'), juzgados: organos('juzgado'), sala: organo('sala'), juzgadoDesempeno: organo('juzgado'),
   apiTextos, tipos, tipo, misExpedientes, misExpedientesViejo, apiExpedientes, metodologia, privacidad, manifest, serviceWorker, alertaEjemplo, sentenciaPublica, apiAviso, avisosExpediente,
 };

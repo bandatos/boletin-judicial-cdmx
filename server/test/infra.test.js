@@ -53,6 +53,19 @@ test('limitador: ráfaga por IP, la IP es la última de X-Forwarded-For, los bot
   assert.equal(limitador.revisar('regla-que-no-existe', req('8.8.8.8'), t), null);
 });
 
+test('recorridos (temporal): solo campos de la lista, sin URL ni lo buscado', async () => {
+  const cuerpo = JSON.stringify({ v: 'abc123', t: 'ver', p: 'buscar', q: 1, f: ['anio'], w: 390, url: '/buscar?q=garcia', texto: 'garcia' });
+  const r = await pedir('/api/recorrido', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: cuerpo });
+  assert.equal(r.status, 204);
+  await pedir('/api/recorrido', { method: 'POST', body: JSON.stringify({ v: 'abc123', t: 'fin', p: 'buscar', h: 1, s: 80, seg: 12, c: ['→expediente'] }) });
+  await pedir('/api/recorrido', { method: 'POST', body: JSON.stringify({ v: 'MALO!', t: 'ver', p: 'x' }) });
+  await registro.flush();
+  const texto = leerLogs('recorridos');
+  assert.match(texto, /"v":"abc123","t":"ver","p":"buscar","q":1,"f":\["anio"\]/);
+  assert.match(texto, /"t":"fin".*"c":\["→expediente"\]/);
+  assert.doesNotMatch(texto, /garcia|MALO/);
+});
+
 test('limiter de Abrimos: recorta las IPs antes de escribir', () => {
   const { anonimizarIPs } = require('../lib/limiter/logs');
   assert.equal(anonimizarIPs('Blocked global:187.190.12.34 | x'), 'Blocked global:187.190.12.x | x');

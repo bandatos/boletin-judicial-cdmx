@@ -143,6 +143,11 @@
     "viewType": "function",
     "handler": "sitemapArchivo"
   },
+  "/api/recorrido": {
+    "viewType": "function",
+    "handler": "recorrido",
+    "post": true
+  },
   "/csp-report": {
     "viewType": "function",
     "handler": "cspReporte",

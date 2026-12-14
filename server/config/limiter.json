@@ -7,7 +7,7 @@
   "sites": {
     "default": {
       "skip": ["/static/", "/health", "/sw.js", "/manifest.webmanifest", "/robots.txt", "/favicon"],
-      "webhooks": ["/csp-report"],
+      "webhooks": ["/csp-report", "/api/recorrido"],
       "routes": [
         { "pattern": "^/(fecha|expediente|juzgado|empresas|personas)(/|$)", "rule": "item_lookup", "enabled": true }
       ]

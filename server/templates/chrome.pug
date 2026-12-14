@@ -163,4 +163,6 @@ mixin siteFooter()
       button.boton-texto.instalar-no(type="button") Ahora no
 
   script(src=asset('js/behavior.js') defer)
+  if recorridos
+    script(src=asset('js/recorrido.js') defer)
   script(src=asset('js/ayuda.js') defer)

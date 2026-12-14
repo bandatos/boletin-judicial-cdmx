@@ -24,7 +24,7 @@ function borrarViejos(hoy) {
   let archivos = [];
   try { archivos = fs.readdirSync(DIR); } catch { return; }
   for (const a of archivos) {
-    const m = a.match(/^acceso-(\d{4}-\d{2}-\d{2})\.log$/);
+    const m = a.match(/^(?:acceso|recorridos)-(\d{4}-\d{2}-\d{2})\.log$/);
     if (m && m[1] < limite) fs.promises.unlink(path.join(DIR, a)).catch(() => {});
   }
 }
@@ -51,11 +51,39 @@ function registrar({ metodo, status, ms, url, ref, bot }) {
   log.write(JSON.stringify(fila));
 }
 
+// TEMPORAL: recorridos de navegación (static/js/recorrido.js), un archivo
+// por día. Solo campos de la lista, recortados.
+let diaRec = null;
+let logRec = null;
+function recorrido(d) {
+  if (!DIR || !d || typeof d !== 'object') return;
+  const corto = (x, n) => String(x == null ? '' : x).slice(0, n);
+  const fila = { v: corto(d.v, 8), t: corto(d.t, 8), p: corto(d.p, 30) };
+  if (!/^[a-z0-9]{1,8}$/.test(fila.v) || !['ver', 'humano', 'fin'].includes(fila.t)) return;
+  if (d.t === 'ver') {
+    fila.q = d.q ? 1 : 0;
+    fila.f = (Array.isArray(d.f) ? d.f : []).slice(0, 8).map(x => corto(x, 20));
+    if (d.pg) fila.pg = Number(d.pg) || 0;
+    if (d.ref) fila.ref = corto(d.ref, 60);
+    if (d.desde) fila.desde = corto(d.desde, 30);
+    if (d.app) fila.app = 1;
+    fila.w = Number(d.w) || 0;
+  } else if (d.t === 'fin') {
+    fila.h = d.h ? 1 : 0;
+    fila.s = Math.min(100, Number(d.s) || 0);
+    fila.seg = Math.min(86400, Number(d.seg) || 0);
+    fila.c = (Array.isArray(d.c) ? d.c : []).slice(0, 30).map(x => corto(x, 45));
+  }
+  const hoy = new Date().toISOString().slice(0, 10);
+  if (hoy !== diaRec) { diaRec = hoy; logRec = createLog(`recorridos-${hoy}`, { dir: DIR }); }
+  logRec.write(JSON.stringify(fila));
+}
+
 // Reportes de la CSP (lib/seguridad.js), con tope por hora.
 const csp = DIR ? createCappedLog('csp', { tag: 'CSP', dir: DIR, maxPerHour: 500 }) : () => {};
 
 function flush() {
-  return Promise.all([log && log.flush(), csp.flush && csp.flush()]);
+  return Promise.all([log && log.flush(), logRec && logRec.flush(), csp.flush && csp.flush()]);
 }
 
-module.exports = { registrar, csp, flush, tipoPagina };
+module.exports = { registrar, recorrido, csp, flush, tipoPagina };
