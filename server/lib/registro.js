@@ -79,7 +79,7 @@ function recorrido(d) {
     if (['navegó', 'pestaña', 'salió'].includes(d.por)) fila.por = d.por;
   } else if (d.t === 'ev') {
     fila.n = corto(d.n, 30);
-    for (const k of ['valor', 'lugar', 'con_contacto', 'encontro']) if (d[k] != null) fila[k] = corto(d[k], 30);
+    for (const k of ['valor', 'lugar', 'con_contacto', 'encontro', 'espera', 'fichas', 'total']) if (d[k] != null) fila[k] = corto(d[k], 30);
   }
   const hoy = new Date().toISOString().slice(0, 10);
   if (hoy !== diaRec) { diaRec = hoy; logRec = createLog(`recorridos-${hoy}`, { dir: DIR }); }

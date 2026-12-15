@@ -58,7 +58,7 @@
 
   // Eventos de behavior.js (los mismos que van a GA): encuestas, opinión,
   // Mis casos, app. Solo nombre y los parámetros de la lista.
-  var PARAMS = ['valor', 'lugar', 'con_contacto', 'encontro'];
+  var PARAMS = ['valor', 'lugar', 'con_contacto', 'encontro', 'espera', 'fichas', 'total'];
   function evento(par) {
     var d = { t: 'ev', n: String(par[0]).slice(0, 30) };
     PARAMS.forEach(function (k) { if (par[1][k] != null) d[k] = String(par[1][k]).slice(0, 30); });

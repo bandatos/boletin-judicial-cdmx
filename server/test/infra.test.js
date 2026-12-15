@@ -173,3 +173,15 @@ test('página 503 que se recarga sola: Retry-After, no-store y su propia CSP', (
   assert.ok(res.h['Content-Security-Policy'].includes(hashReintento));
   assert.match(res.b, /<h1>X &lt;y&gt;<\/h1>/);
 });
+
+test('recorridos (temporal): la página de resultados trae el conteo y el registro guarda espera, fichas y total', async () => {
+  const r = await pedir('/buscar?q=thebart');
+  assert.equal(r.status, 200);
+  assert.match(r.body, /id="result-count"[^>]*data-fichas="\d+"/);
+  await pedir('/api/recorrido', { method: 'POST', body: JSON.stringify({ v: 'abc124', t: 'ev', p: 'buscar', n: 'busqueda_resultado', espera: 640, fichas: 12, total: '>1000', q: 'secreto' }) });
+  registro.flush && await registro.flush();
+  const dia = new Date().toISOString().slice(0, 10);
+  const txt = fs.readFileSync(path.join(LOGS, `recorridos-${dia}.log`), 'utf8');
+  assert.match(txt, /"n":"busqueda_resultado","espera":"640","fichas":"12","total":">1000"/);
+  assert.ok(!txt.includes('secreto'));
+});

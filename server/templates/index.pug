@@ -117,7 +117,7 @@ include mixins.pug
             if resultado.juzgados.length > 30
               p.nota Y #{num(resultado.juzgados.length - 30)} más: usa el filtro de tipo de juicio o agrega un nombre.
 
-        #result-count
+        #result-count(data-total=resultado.totalExpedientes, data-minimo=resultado.casosAlMenos, data-fichas=groups.length)
           if resultado.totalExpedientes != null
             = `${num(resultado.totalExpedientes)} caso${resultado.totalExpedientes !== 1 ? 's' : ''}`
           else if resultado.casosAlMenos

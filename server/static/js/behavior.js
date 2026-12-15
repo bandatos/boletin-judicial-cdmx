@@ -666,6 +666,7 @@ novedadesCasos.revisar();
       timers.push(setTimeout(function () { estado.textContent = m[1].replace('%q', q); }, m[0]));
     });
     eventoGa('busqueda_espera_inicio');
+    try { sessionStorage.setItem('busqueda-inicio', String(inicio)); } catch (err) { /* nada */ }
   });
 
   document.addEventListener('click', function (e) {
@@ -676,6 +677,24 @@ novedadesCasos.revisar();
     eventoGa('busqueda_cancelada', { segundos: Math.round((Date.now() - inicio) / 1000) });
     terminar();
   });
+
+  // Página de resultados tras enviar una búsqueda: cuánto esperó la persona
+  // (del envío a esta página) y cuántos casos recibió. Solo va al recorrido.
+  var cuenta = document.getElementById('result-count');
+  var guardado = null;
+  try { guardado = sessionStorage.getItem('busqueda-inicio'); sessionStorage.removeItem('busqueda-inicio'); } catch (err) { /* nada */ }
+  if (cuenta && guardado) {
+    var espera = Date.now() - Number(guardado);
+    if (espera >= 0 && espera < 120000) {
+      var total = cuenta.getAttribute('data-total');
+      var minimo = cuenta.getAttribute('data-minimo');
+      (window.recorridoEventos = window.recorridoEventos || []).push(['busqueda_resultado', {
+        espera: espera,
+        fichas: cuenta.getAttribute('data-fichas'),
+        total: total != null ? total : (minimo ? '>' + minimo : 'muchos'),
+      }]);
+    }
+  }
 
   // Al volver con "atrás", la página guardada puede tener la precarga puesta.
   window.addEventListener('pageshow', function (e) { if (e.persisted) terminar(); });
