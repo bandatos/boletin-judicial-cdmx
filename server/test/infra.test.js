@@ -54,7 +54,7 @@ test('limitador: ráfaga por IP, la IP es la última de X-Forwarded-For, los bot
 });
 
 test('recorridos (temporal): solo campos de la lista, sin URL ni lo buscado', async () => {
-  const cuerpo = JSON.stringify({ v: 'abc123', t: 'ver', p: 'buscar', q: 1, f: ['anio'], w: 390, url: '/buscar?q=garcia', texto: 'garcia' });
+  const cuerpo = JSON.stringify({ v: 'abc123', t: 'ver', p: 'buscar', q: 1, f: ['anio'], us: 'chatgpt.com', um: '<script>', w: 390, url: '/buscar?q=garcia', texto: 'garcia' });
   const r = await pedir('/api/recorrido', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: cuerpo });
   assert.equal(r.status, 204);
   await pedir('/api/recorrido', { method: 'POST', body: JSON.stringify({ v: 'abc123', t: 'fin', p: 'buscar', h: 1, s: 80, seg: 12, c: ['→expediente'], por: 'salió' }) });
@@ -65,7 +65,8 @@ test('recorridos (temporal): solo campos de la lista, sin URL ni lo buscado', as
   assert.match(texto, /"v":"abc123","t":"ver","p":"buscar","q":1,"f":\["anio"\]/);
   assert.match(texto, /"t":"fin".*"c":\["→expediente"\],"por":"salió"/);
   assert.match(texto, /"t":"ev","p":"buscar","n":"intencion","valor":"abogado"\}/);
-  assert.doesNotMatch(texto, /garcia|MALO/);
+  assert.match(texto, /"us":"chatgpt\.com"/);
+  assert.doesNotMatch(texto, /garcia|MALO|<script>|"um"/);
 });
 
 test('limiter de Abrimos: recorta las IPs antes de escribir', () => {

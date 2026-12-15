@@ -27,7 +27,9 @@
   var pagina = tipo(location.pathname);
   var params = new URLSearchParams(location.search);
   var filtros = [];
-  params.forEach(function (_, k) { if (k !== 'q' && k !== 'page' && filtros.indexOf(k) < 0) filtros.push(k); });
+  params.forEach(function (_, k) { if (k !== 'q' && k !== 'page' && !/^utm_/.test(k) && filtros.indexOf(k) < 0) filtros.push(k); });
+  // Etiquetas de campaña (utm_source=chatgpt.com): son del enlace, no de la persona.
+  function utm(k) { var v = params.get(k); return v && /^[\w.\- ]{1,40}$/.test(v) ? v : ''; }
 
   function enviar(datos) {
     datos.v = v;
@@ -46,6 +48,9 @@
     f: filtros.slice(0, 8),
     pg: Number(params.get('page')) || 0,
     ref: ref,
+    us: utm('utm_source'),
+    um: utm('utm_medium'),
+    uc: utm('utm_campaign'),
     desde: interno ? tipo(new URL(document.referrer).pathname) : '',
     app: document.documentElement.classList.contains('modo-app') ? 1 : 0,
     w: window.innerWidth,

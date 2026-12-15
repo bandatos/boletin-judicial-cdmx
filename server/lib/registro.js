@@ -67,6 +67,7 @@ function recorrido(d) {
     if (d.ref) fila.ref = corto(d.ref, 60);
     if (d.desde) fila.desde = corto(d.desde, 30);
     if (d.app) fila.app = 1;
+    for (const k of ['us', 'um', 'uc']) if (d[k] && /^[\w.\- ]{1,40}$/.test(String(d[k]))) fila[k] = String(d[k]);
     fila.w = Number(d.w) || 0;
   } else if (d.t === 'fin') {
     fila.h = d.h ? 1 : 0;
